@@ -13,10 +13,10 @@ readme = "../../README.md"
 publish = false
 
 [dependencies]
-petr-core = { path = "../petr-core", version = "0.2.0" }
-petr-dispatch = { path = "../petr-dispatch", version = "0.2.0" }
-petr-collections = { path = "../petr-collections", version = "0.2.0" }
-petr-resource = { path = "../petr-resource", version = "0.2.0" }
-petr-spatial = { path = "../petr-spatial", version = "0.2.0" }
-petr-math = { path = "../petr-math", version = "0.2.0" }
-petr-py-bridge = { path = "../petr-py-bridge", version = "0.2.0" }
+petr-core = { path = "../petr-core", version = "0.2.1" }
+petr-dispatch = { path = "../petr-dispatch", version = "0.2.1" }
+petr-collections = { path = "../petr-collections", version = "0.2.1" }
+petr-resource = { path = "../petr-resource", version = "0.2.1" }
+petr-spatial = { path = "../petr-spatial", version = "0.2.1" }
+petr-math = { path = "../petr-math", version = "0.2.1" }
+petr-py-bridge = { path = "../petr-py-bridge", version = "0.2.1" }

@@ -35,6 +35,10 @@ This is the preferred foundation for future arena/slab/resource policies because
 
 `ResourceManager` adds generation-checked opaque `ResourceHandle`s for RAM/storage/file/network chunk allocations. This is still a model, not a real OS allocator, but it now has stale-handle detection and keyed check words.
 
+From 0.2.1 it conserves capacity: only an operation that acquires chunks or queues work makes a handle, a release undoes exactly that, once, and an operation that fails changes nothing. `ResourceOp::effect_on` is the table of what each operation does. What stays with the caller (synchronization, one chunk class for each counter, pool ids or keys that differ, releasing at all, and pairing when the scheduler is used without a manager) is listed in the crate documentation.
+
+From 0.2.1 the arenas and the slab of `petr-collections` keep a stale handle stale when their 32-bit generations run out: a slot or page that has used its last generation is retired and another is taken. See the documentation of `petr-collections`.
+
 ### Tests
 
 New tests exercise:

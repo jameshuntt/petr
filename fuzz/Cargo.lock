@@ -183,14 +183,14 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "petr-affinity"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "petr-collections"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "petr-core",
  "petr-dispatch",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "petr-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom 0.2.17",
  "thiserror",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "petr-dispatch"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "petr-core",
  "serde",
@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "petr-execution"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "loom",
  "petr-affinity",
@@ -245,14 +245,14 @@ dependencies = [
 
 [[package]]
 name = "petr-protection"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "petr-resource"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "petr-core",
  "thiserror",
@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "petr-temporal"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "petr-core",
  "thiserror",

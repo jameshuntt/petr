@@ -74,7 +74,7 @@ cargo publish -p petr
 
 The workspace version is declared once in `petr/Cargo.toml` under
 `workspace.package.version`. Internal path dependencies also contain an explicit
-registry version, currently `0.1.0`. When the release version changes, update
+registry version, currently `0.2.1`. When the release version changes, update
 both the workspace version and every internal `version = "..."` requirement in
 the same change.
 
