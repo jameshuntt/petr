@@ -22,7 +22,8 @@
   `ResourceScheduler::dispatch`.
 - `petr-resource`: after 2^32 allocations a stale handle could match a later allocation in its
   slot. Handles are now compared by a 64-bit number, of which `generation()` is the low half.
-- `petr-resource`: did not build for targets with a 32-bit `usize`.
+- `petr-resource`: with a 32-bit `usize` a shift by 48 bits stopped the build of the crate itself,
+  and as a dependency it made every allocation panic in a debug build.
 - `petr-collections`: after 2^32 insertions a stale handle of a `KeyedArena` or `PagedKeyedArena`
   could match a later entry, and so could a stale page handle after 2^32 page resets and a
   `SlabHandle` after 2^32 uses of its slot. A slot or page that has used its last generation is
