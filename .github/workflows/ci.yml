@@ -56,6 +56,19 @@ jobs:
       - run: cargo test --workspace --all-targets --locked
       - run: cargo check --workspace --all-targets --all-features --locked
 
+  msrv:
+    # The versions that the manifests declare. Without the tests: proptest needs a newer Rust.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85
+      - uses: dtolnay/rust-toolchain@1.88
+      - run: |
+          for c in petr-core petr-protection petr-dispatch petr-resource petr-temporal petr-affinity petr-math petr-spatial petr-hw petr-execution; do
+            cargo +1.85 check -p "$c" --locked || exit 1
+          done
+      - run: cargo +1.88 check --workspace --all-features --locked
+
   miri:
     runs-on: ubuntu-latest
     steps:
@@ -160,7 +173,7 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, arm, miri, loom, fuzz, runtime]
+    needs: [test, arm, msrv, miri, loom, fuzz, runtime]
     runs-on: ubuntu-latest
     permissions:
       contents: read
