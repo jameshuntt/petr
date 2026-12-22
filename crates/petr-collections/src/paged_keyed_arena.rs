@@ -1001,6 +1001,23 @@ mod tests {
     }
 
     #[test]
+    fn reserving_after_clear_does_not_count_retired_slots() {
+        let mut arena = arena();
+        // Four slots, each with its last number: all of the first two pages.
+        for index in 0..4 {
+            wind(&mut arena, 1);
+            let handle = insert(&mut arena);
+            assert_eq!((handle.index(), handle.generation()), (index, u32::MAX));
+        }
+        arena.clear();
+        arena.reserve_entries(2).unwrap();
+        assert_eq!(arena.page_count(), 3);
+        assert_eq!(insert(&mut arena).index(), 4);
+        assert_eq!(insert(&mut arena).index(), 5);
+        assert_eq!(arena.page_count(), 3);
+    }
+
+    #[test]
     fn a_handle_of_another_arena_is_refused_at_the_end_too() {
         let mut a = arena();
         let mut b = arena();
