@@ -89,7 +89,7 @@ proptest! {
         let mut resources = ResourceManager::<4>::with_key(
             41,
             ResourcePool::new(0, 0),
-            Key::<4>::from_seed(0xEFFE_C7),
+            Key::<4>::from_seed(0x00EF_FEC7),
         );
 
         let first = {

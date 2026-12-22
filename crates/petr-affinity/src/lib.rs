@@ -33,7 +33,7 @@ impl CpuSet {
         #[cfg(feature = "core-affinity")]
         {
             let ids = core_affinity::get_core_ids().ok_or(AffinityError::DiscoveryUnavailable)?;
-            return Self::new(ids.into_iter().map(|id| CpuId(id.id)).collect());
+            Self::new(ids.into_iter().map(|id| CpuId(id.id)).collect())
         }
         #[cfg(not(feature = "core-affinity"))]
         {

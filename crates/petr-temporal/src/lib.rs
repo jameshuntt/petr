@@ -304,6 +304,8 @@ pub enum TraceEventKind {
     MissedWindow,
 }
 
+type TraceHook = Box<dyn FnMut(TraceEventKind, ScheduleTick, &'static str) + Send + 'static>;
+
 pub struct CyclicExecutive {
     clock: PhaseClock,
     tasks: Vec<PhaseTask>,
@@ -311,7 +313,7 @@ pub struct CyclicExecutive {
     missed_policy: MissedWindowPolicy,
     last_processed_slot: Option<u128>,
     last_phase: Option<PhaseId>,
-    on_trace: Option<Box<dyn FnMut(TraceEventKind, ScheduleTick, &'static str) + Send + 'static>>,
+    on_trace: Option<TraceHook>,
 }
 
 impl CyclicExecutive {
