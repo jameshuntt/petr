@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "petr-collections"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "petr-core",
  "petr-dispatch",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "petr-resource"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "petr-core",
  "proptest",
