@@ -2,7 +2,7 @@ use core::{marker::PhantomData, num::NonZeroUsize};
 
 use petr_core::{Key, LowTagLayout, ProphecyBits, SelectorWord};
 
-use crate::{KeyedArenaError, KeyedArenaResult};
+use crate::{KeyedArenaError, KeyedArenaResult, generations::Generations};
 
 /// Opaque handle for one live entry in a [`PagedKeyedArena`].
 ///
@@ -219,29 +219,31 @@ struct ArenaPage<T, const PAGE_SIZE: usize> {
     slots: [Option<PagedArenaEntry<T>>; PAGE_SIZE],
     live: usize,
     generation: u32,
-    check: NonZeroUsize,
+    /// `None` for a page that is retired, because its index has no generation left. Such a page
+    /// has no handle and gets no entries.
+    check: Option<NonZeroUsize>,
 }
 
 impl<T, const PAGE_SIZE: usize> ArenaPage<T, PAGE_SIZE> {
-    fn new(generation: u32) -> Self {
+    fn retired() -> Self {
         Self {
             slots: core::array::from_fn(|_| None),
             live: 0,
-            generation,
-            check: NonZeroUsize::new(1).expect("one is nonzero"),
+            generation: u32::MAX,
+            check: None,
         }
     }
 
     fn handle<const LOW_BITS: usize>(
         &self,
         page_index: usize,
-    ) -> PagedKeyedArenaPageHandle<T, LOW_BITS, PAGE_SIZE> {
-        PagedKeyedArenaPageHandle {
+    ) -> Option<PagedKeyedArenaPageHandle<T, LOW_BITS, PAGE_SIZE>> {
+        Some(PagedKeyedArenaPageHandle {
             page_index: page_index as u32,
             generation: self.generation,
-            check: self.check,
+            check: self.check?,
             _marker: PhantomData,
-        }
+        })
     }
 }
 
@@ -254,6 +256,12 @@ impl<T, const PAGE_SIZE: usize> ArenaPage<T, PAGE_SIZE> {
 ///
 /// Compared with [`crate::KeyedArena`], this form amortizes allocation cost over
 /// `PAGE_SIZE` entries and improves locality for record-oriented runtimes.
+///
+/// No pair of slot index and generation is issued twice in the life of an arena, `clear` and
+/// `reset_retain_pages` included, and no pair of page index and page generation. The first
+/// 2^32 - 1 generations come from one counter for all entries, and from one for all pages.
+/// After that each slot and each page counts on by itself. One that has used `u32::MAX` is
+/// retired: it stays vacant and insertion passes over it.
 #[derive(Debug)]
 pub struct PagedKeyedArena<T, const LOW_BITS: usize, const PAGE_SIZE: usize> {
     key: Key<LOW_BITS>,
@@ -261,8 +269,8 @@ pub struct PagedKeyedArena<T, const LOW_BITS: usize, const PAGE_SIZE: usize> {
     free: Vec<usize>,
     live: usize,
     next_slot: usize,
-    next_generation: u32,
-    next_page_generation: u32,
+    generations: Generations,
+    page_generations: Generations,
 }
 
 impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Default
@@ -288,8 +296,8 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
             free: Vec::new(),
             live: 0,
             next_slot: 0,
-            next_generation: 1,
-            next_page_generation: 1,
+            generations: Generations::new(),
+            page_generations: Generations::new(),
         }
     }
 
@@ -318,12 +326,13 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
         PAGE_SIZE
     }
 
-    /// Number of slot indexes that have been issued at least once.
+    /// Number of slot indexes that have been issued at least once, or passed over as retired,
+    /// since the arena was new, cleared or reset.
     pub const fn slot_capacity(&self) -> usize {
         self.next_slot
     }
 
-    /// Total slots available in already allocated pages.
+    /// Total slots in already allocated pages, retired ones included.
     pub const fn allocated_slot_capacity(&self) -> usize {
         self.pages.len() * PAGE_SIZE
     }
@@ -333,14 +342,14 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
         self.free.len()
     }
 
-    /// Return the current capability for one allocated physical page.
+    /// Return the current capability for one allocated physical page. A retired page has none.
     pub fn page_handle_at(
         &self,
         page_index: usize,
     ) -> Option<PagedKeyedArenaPageHandle<T, LOW_BITS, PAGE_SIZE>> {
         self.pages
             .get(page_index)
-            .map(|page| page.handle::<LOW_BITS>(page_index))
+            .and_then(|page| page.handle::<LOW_BITS>(page_index))
     }
 
     /// Return capabilities for every allocated page containing live entries.
@@ -349,7 +358,7 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
             .iter()
             .enumerate()
             .filter(|(_, page)| page.live != 0)
-            .map(|(page_index, page)| page.handle::<LOW_BITS>(page_index))
+            .filter_map(|(page_index, page)| page.handle::<LOW_BITS>(page_index))
             .collect()
     }
 
@@ -364,7 +373,7 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
                 .iter()
                 .enumerate()
                 .filter(|(_, page)| page.live != 0)
-                .map(|(page_index, page)| page.handle::<LOW_BITS>(page_index)),
+                .filter_map(|(page_index, page)| page.handle::<LOW_BITS>(page_index)),
         );
     }
 
@@ -379,6 +388,11 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
                 index: handle.page_index,
             });
         };
+        let Some(check) = page.check else {
+            return Err(KeyedArenaError::Vacant {
+                index: handle.page_index,
+            });
+        };
         if page.generation != handle.generation {
             return Err(KeyedArenaError::StaleGeneration {
                 index: handle.page_index,
@@ -386,7 +400,7 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
                 live_generation: page.generation,
             });
         }
-        if page.check != handle.check {
+        if check != handle.check {
             return Err(KeyedArenaError::CheckMismatch {
                 index: handle.page_index,
             });
@@ -477,14 +491,69 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
         self.pages
             .reserve(required_pages.saturating_sub(self.pages.len()));
         while self.pages.len() < required_pages {
-            let generation = self.next_page_generation;
-            self.next_page_generation = self.next_page_generation.wrapping_add(1).max(1);
-            let mut page = Box::new(ArenaPage::new(generation));
-            let address = (&*page as *const ArenaPage<T, PAGE_SIZE>) as usize;
-            page.check = self.key.mask_addr(address, 0)?;
-            self.pages.push(page);
+            self.push_page()?;
+        }
+        // Retired pages and slots are there and cannot be used.
+        if self.generations.may_have_retired() || self.page_generations.may_have_retired() {
+            let first = self.next_slot / PAGE_SIZE;
+            let mut usable: usize = (first..self.pages.len())
+                .map(|page_index| self.usable_slots(page_index))
+                .sum();
+            while usable < additional {
+                self.push_page()?;
+                usable += self.usable_slots(self.pages.len() - 1);
+            }
         }
         Ok(())
+    }
+
+    /// How many slots of a page have not been issued and can be.
+    fn usable_slots(&self, page_index: usize) -> usize {
+        if self.pages[page_index].check.is_none() {
+            return 0;
+        }
+        let start = page_index * PAGE_SIZE;
+        (start.max(self.next_slot)..start + PAGE_SIZE)
+            .filter(|index| self.generations.next(*index).is_some())
+            .count()
+    }
+
+    /// Allocate one more page. If its index has no generation left, the page is a retired one.
+    fn push_page(&mut self) -> KeyedArenaResult<()> {
+        let mut page = Box::new(ArenaPage::retired());
+        if let Some(generation) = self.page_generations.issue(self.pages.len()) {
+            let address = (&*page as *const ArenaPage<T, PAGE_SIZE>) as usize;
+            page.generation = generation;
+            page.check = Some(self.key.mask_addr(address, 0)?);
+        }
+        self.pages.push(page);
+        Ok(())
+    }
+
+    /// The slot for the next entry: the last one in `free`, or the next one that was not issued.
+    /// It has a generation left, and its page is there and is not retired.
+    fn vacant_slot(&mut self) -> KeyedArenaResult<usize> {
+        // Only slots that can be used again are put there, and a reset empties it.
+        if let Some(index) = self.free.last() {
+            return Ok(*index);
+        }
+        let mut index = self.next_slot;
+        loop {
+            if index > u32::MAX as usize {
+                return Err(KeyedArenaError::CapacityExceeded);
+            }
+            let page_index = index / PAGE_SIZE;
+            if page_index == self.pages.len() {
+                self.push_page()?;
+            }
+            if self.pages[page_index].check.is_none() {
+                index = (page_index + 1) * PAGE_SIZE;
+            } else if self.generations.next(index).is_none() {
+                index += 1;
+            } else {
+                return Ok(index);
+            }
+        }
     }
 
     /// Insert a value and return an opaque paged-arena handle.
@@ -497,24 +566,14 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     ) -> KeyedArenaResult<PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>> {
         LowTagLayout::<LOW_BITS>::validate_tag(tag)?;
 
-        let reused = self.free.pop();
-        let index = match reused {
-            Some(index) => index,
-            None => {
-                let index = self.next_slot;
-                if index > u32::MAX as usize {
-                    return Err(KeyedArenaError::CapacityExceeded);
-                }
-                self.reserve_entries(1)?;
-                self.next_slot += 1;
-                index
-            }
-        };
-
+        let index = self.vacant_slot()?;
         let page_index = index / PAGE_SIZE;
         let slot_index = index % PAGE_SIZE;
-        let generation = self.next_generation;
-        self.next_generation = self.next_generation.wrapping_add(1).max(1);
+        // Handed out below, once nothing can fail.
+        let generation = self
+            .generations
+            .next(index)
+            .ok_or(KeyedArenaError::CapacityExceeded)?;
         let placeholder = NonZeroUsize::new(1).expect("one is nonzero");
 
         let key = self.key;
@@ -561,17 +620,14 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
 
         match handle_result {
             Ok(handle) => {
+                self.generations.issue(index);
+                if self.free.pop().is_none() {
+                    self.next_slot = index + 1;
+                }
                 self.live += 1;
                 Ok(handle)
             }
-            Err(error) => {
-                if reused.is_some() {
-                    self.free.push(index);
-                } else {
-                    self.next_slot -= 1;
-                }
-                Err(KeyedArenaError::Tag(error))
-            }
+            Err(error) => Err(KeyedArenaError::Tag(error)),
         }
     }
 
@@ -719,13 +775,19 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     }
 
     /// Refresh the generation for a live slot and return the updated handle.
+    ///
+    /// If the slot has used its last generation, the result is
+    /// [`CapacityExceeded`](KeyedArenaError::CapacityExceeded) and nothing has changed: the
+    /// handle is still good. To end it, remove the value and insert it again.
     pub fn refresh_generation(
         &mut self,
         handle: PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>,
     ) -> KeyedArenaResult<PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>> {
         let index = self.validate_handle(handle)?;
-        let generation = self.next_generation;
-        self.next_generation = self.next_generation.wrapping_add(1).max(1);
+        let generation = self
+            .generations
+            .issue(index)
+            .ok_or(KeyedArenaError::CapacityExceeded)?;
         let entry = self.entry_mut(index).expect("validated live paged entry");
         entry.generation = generation;
         Ok(entry.handle(index))
@@ -751,7 +813,9 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
             entry.value
         };
         self.live -= 1;
-        self.free.push(index);
+        if self.generations.next(index).is_some() {
+            self.free.push(index);
+        }
         Ok(value)
     }
 
@@ -760,24 +824,29 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     /// All previously issued handles become invalid immediately. Future inserts
     /// reuse the retained pages from slot zero and receive fresh generations and
     /// keyed check words. This is the reset operation for reusable workspaces.
+    /// A page whose index has no page generation left is retired and passed over.
     pub fn reset_retain_pages(&mut self) {
         let key = self.key;
-        for page in &mut self.pages {
+        for (page_index, page) in self.pages.iter_mut().enumerate() {
             for slot in &mut page.slots {
                 let _ = slot.take();
             }
             page.live = 0;
-            page.generation = self.next_page_generation;
-            self.next_page_generation = self.next_page_generation.wrapping_add(1).max(1);
+            let Some(generation) = self.page_generations.issue(page_index) else {
+                page.check = None;
+                continue;
+            };
+            page.generation = generation;
             let address = (&**page as *const ArenaPage<T, PAGE_SIZE>) as usize;
-            page.check = key
-                .mask_addr(address, 0)
-                .expect("aligned retained page address remains maskable");
+            page.check = Some(
+                key.mask_addr(address, 0)
+                    .expect("aligned retained page address remains maskable"),
+            );
         }
         self.free.clear();
         self.live = 0;
         self.next_slot = 0;
-        self.next_generation = self.next_generation.wrapping_add(1).max(1);
+        self.generations.skip();
     }
 
     /// Remove all live entries and release every page.
@@ -786,6 +855,247 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
         self.free.clear();
         self.live = 0;
         self.next_slot = 0;
-        self.next_generation = self.next_generation.wrapping_add(1).max(1);
+        self.generations.skip();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! What happens when the 32-bit generations run out, of entries and of pages. A slot of a
+    //! retained page has one address for good, so there only the generation tells its occupants
+    //! apart.
+
+    use super::*;
+
+    type Arena = PagedKeyedArena<u64, 3, 2>;
+    type Handle = PagedKeyedArenaHandle<u64, 3, 2>;
+
+    fn arena() -> Arena {
+        Arena::with_key(Key::from_seed(0xA11))
+    }
+
+    /// Leave `left` numbers for entries before the largest.
+    fn wind(arena: &mut Arena, left: u32) {
+        arena.generations.wind(left);
+    }
+
+    /// Leave `left` numbers for pages before the largest.
+    fn wind_pages(arena: &mut Arena, left: u32) {
+        arena.page_generations.wind(left);
+    }
+
+    fn insert(arena: &mut Arena) -> Handle {
+        arena
+            .insert(7, 3, SelectorWord::new(1, 2, 3), ProphecyBits::unpack(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn an_old_handle_does_not_become_good_again() {
+        let mut arena = arena();
+        let old = insert(&mut arena);
+        arena.remove(old).unwrap();
+        wind(&mut arena, 1);
+        let last = insert(&mut arena);
+        assert_eq!((last.index(), last.generation()), (0, u32::MAX));
+        arena.remove(last).unwrap();
+
+        let later = insert(&mut arena);
+        assert_ne!(later, old);
+        assert!(!arena.contains(old));
+        assert!(!arena.contains(last));
+        assert!(arena.remove(old).is_err());
+        assert!(arena.contains(later));
+    }
+
+    #[test]
+    fn a_refresh_does_not_bring_an_old_handle_back() {
+        let mut arena = arena();
+        let old = insert(&mut arena);
+        wind(&mut arena, 1);
+        let last = arena.refresh_generation(old).unwrap();
+        assert!(!arena.contains(old));
+        assert_eq!(
+            arena.refresh_generation(last),
+            Err(KeyedArenaError::CapacityExceeded)
+        );
+        assert!(arena.contains(last));
+        assert!(!arena.contains(old));
+        arena.remove(last).unwrap();
+        assert_eq!(arena.free_len(), 0);
+        assert_eq!(insert(&mut arena).index(), 1);
+    }
+
+    #[test]
+    fn reset_does_not_bring_an_old_handle_back() {
+        let mut arena = arena();
+        let old = [insert(&mut arena), insert(&mut arena), insert(&mut arena)];
+        wind(&mut arena, 1);
+        let last = arena.refresh_generation(old[0]).unwrap();
+        for _ in 0..3 {
+            arena.reset_retain_pages();
+            let now = [insert(&mut arena), insert(&mut arena), insert(&mut arena)];
+            assert!(now.is_sorted_by_key(|handle| handle.index()));
+            for stale in [old[0], old[1], old[2], last] {
+                assert!(!arena.contains(stale), "{stale:?} among {now:?}");
+            }
+        }
+    }
+
+    /// A workspace resets all its pages at every execution, so page numbers go fastest.
+    #[test]
+    fn an_old_page_handle_does_not_become_good_again() {
+        let mut arena = arena();
+        insert(&mut arena);
+        let old = arena.page_handle_at(0).unwrap();
+        wind_pages(&mut arena, 1);
+        arena.reset_retain_pages();
+        insert(&mut arena);
+        let last = arena.page_handle_at(0).unwrap();
+        assert_eq!(last.generation(), u32::MAX);
+        assert!(arena.validate_page_handle(old).is_err());
+
+        for round in 0..4 {
+            arena.reset_retain_pages();
+            insert(&mut arena);
+            for stale in [old, last] {
+                assert!(arena.validate_page_handle(stale).is_err(), "round {round}");
+            }
+            // The entry is on a page that can be visited.
+            let pages = arena.live_page_handles();
+            assert_eq!(pages.len(), 1);
+            let mut seen = 0;
+            arena
+                .try_visit_page::<KeyedArenaError, _>(pages[0], |_, _, _, _| {
+                    seen += 1;
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(seen, 1);
+        }
+    }
+
+    #[test]
+    fn reserving_counts_only_what_can_be_used() {
+        let mut arena = arena();
+        wind(&mut arena, 1);
+        wind_pages(&mut arena, 1);
+        // Slot 0 and page 0 use the last number of each counter, and are retired by the reset.
+        let last = insert(&mut arena);
+        assert_eq!(last.generation(), u32::MAX);
+        arena.reset_retain_pages();
+        assert_eq!(arena.page_handle_at(0), None);
+        arena.reserve_entries(5).unwrap();
+        let pages = arena.page_count();
+        assert_eq!(pages, 4);
+        let handles: Vec<_> = (0..5).map(|_| insert(&mut arena)).collect();
+        assert_eq!(arena.page_count(), pages);
+        assert_eq!(handles[0].index(), 2);
+        assert_eq!(arena.live_handles(), handles);
+        assert!(!arena.contains(last));
+        // `clear` gives the pages back and still knows which are retired.
+        arena.clear();
+        assert_eq!(arena.page_count(), 0);
+        assert_eq!(insert(&mut arena).index(), 2);
+        assert_eq!(arena.page_handle_at(0), None);
+    }
+
+    #[test]
+    fn a_handle_of_another_arena_is_refused_at_the_end_too() {
+        let mut a = arena();
+        let mut b = arena();
+        wind(&mut a, 1);
+        wind(&mut b, 1);
+        for _ in 0..4 {
+            // The same key, but both alive: their pages have different addresses.
+            let (from_a, from_b) = (insert(&mut a), insert(&mut b));
+            assert_eq!(from_a.generation(), from_b.generation());
+            assert!(!a.contains(from_b));
+            assert!(!b.contains(from_a));
+            a.remove(from_a).unwrap();
+            b.remove(from_b).unwrap();
+        }
+    }
+
+    #[test]
+    fn no_handle_is_issued_twice_across_the_end() {
+        for seed in 1..=if cfg!(miri) { 2 } else { 200u64 } {
+            let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut arena = arena();
+            let mut live: Vec<Handle> = (0..3).map(|_| insert(&mut arena)).collect();
+            let mut issued = live.clone();
+            let mut pages = arena.live_page_handles();
+            wind(&mut arena, 1 + (seed % 7) as u32);
+            wind_pages(&mut arena, 1 + (seed % 5) as u32);
+            for _ in 0..60 {
+                random ^= random << 13;
+                random ^= random >> 7;
+                random ^= random << 17;
+                let pick = (random >> 8) as usize % live.len().max(1);
+                match random % 8 {
+                    0..=3 => {
+                        let handle = insert(&mut arena);
+                        issued.push(handle);
+                        live.push(handle);
+                    }
+                    4 if !live.is_empty() => {
+                        arena.remove(live.swap_remove(pick)).unwrap();
+                    }
+                    5 if !live.is_empty() => {
+                        if let Ok(handle) = arena.refresh_generation(live[pick]) {
+                            issued.push(handle);
+                            live[pick] = handle;
+                        }
+                    }
+                    6 if random & 0x300 == 0 => {
+                        arena.reset_retain_pages();
+                        live.clear();
+                    }
+                    7 if random & 0x700 == 0 => {
+                        arena.clear();
+                        live.clear();
+                    }
+                    _ => {}
+                }
+                assert_eq!(arena.len(), live.len());
+                // By index and generation alone: an address may come back after `clear`.
+                let mut seen: Vec<_> = issued.iter().map(|h| (h.index, h.generation)).collect();
+                seen.sort_unstable();
+                seen.dedup();
+                assert_eq!(seen.len(), issued.len(), "seed {seed}: issued twice");
+                for handle in &issued {
+                    assert_eq!(
+                        arena.contains(*handle),
+                        live.contains(handle),
+                        "seed {seed}"
+                    );
+                }
+                let current = arena.live_page_handles();
+                for page in &current {
+                    if !pages.contains(page) {
+                        assert!(
+                            !pages.iter().any(|old| old.page_index == page.page_index
+                                && old.generation == page.generation),
+                            "seed {seed}: page issued twice"
+                        );
+                        pages.push(*page);
+                    }
+                }
+                let covered: usize = current
+                    .iter()
+                    .map(|page| {
+                        let mut n = 0;
+                        arena
+                            .try_visit_page::<KeyedArenaError, _>(*page, |_, _, _, _| {
+                                n += 1;
+                                Ok(())
+                            })
+                            .unwrap();
+                        n
+                    })
+                    .sum();
+                assert_eq!(covered, live.len(), "seed {seed}: an entry no page shows");
+            }
+        }
     }
 }
