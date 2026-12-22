@@ -2,6 +2,7 @@
 name = "petr-core"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Low-bit tagged pointer words, keyed check words, selector words and residual routing: the portable core of petr."
 repository.workspace = true

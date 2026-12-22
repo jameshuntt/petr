@@ -2,6 +2,7 @@
 name = "petr-py-bridge"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Optional PyO3 bridge skeleton for petr-dispatch (not published)."
 repository.workspace = true

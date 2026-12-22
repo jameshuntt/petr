@@ -195,10 +195,9 @@ impl<T, const LOW_BITS: usize> KeyedTaggedNonNull<T, LOW_BITS> {
     /// Prefer collection-owned deref paths that preserve original pointer provenance.
     pub fn reveal(self, key: Key<LOW_BITS>) -> TagResult<NonNull<T>> {
         let addr = self.reveal_addr(key)?;
-        if let Some(ptr) = self.provenance
-            && ptr.as_ptr() as usize == addr
-        {
-            return Ok(ptr);
+        match self.provenance {
+            Some(ptr) if ptr.as_ptr() as usize == addr => return Ok(ptr),
+            _ => {}
         }
         let raw = ptr::without_provenance_mut::<T>(addr);
         NonNull::new(raw).ok_or(TagError::NullAddress)

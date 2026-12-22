@@ -2,6 +2,8 @@
 name = "petr"
 version.workspace = true
 edition.workspace = true
+# From petr-collections.
+rust-version = "1.88"
 license.workspace = true
 description = "Facade for PETR tagged-pointer, protection, dispatch, collection, resource, temporal, affinity and execution primitives."
 repository.workspace = true

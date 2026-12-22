@@ -2,6 +2,7 @@
 name = "petr-hw"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Experimental AArch64 pointer-authentication and memory-tagging adapters for PETR, with portable software models."
 repository.workspace = true

@@ -2,6 +2,7 @@
 name = "petr-execution"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Optional composition of PETR temporal, affinity, resource and dispatch policy with scoped execution."
 repository.workspace = true

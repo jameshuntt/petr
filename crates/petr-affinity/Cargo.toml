@@ -2,6 +2,7 @@
 name = "petr-affinity"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "CPU-set selection and optional operating-system thread affinity for PETR execution plans."
 repository.workspace = true

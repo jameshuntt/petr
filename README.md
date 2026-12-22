@@ -36,6 +36,16 @@ petr = "0.1"
 
 or depend on the individual crates.
 
+## Minimum Rust version
+
+| crates | Rust |
+|---|---|
+| `petr-core`, `petr-protection`, `petr-dispatch`, `petr-resource`, `petr-temporal`, `petr-affinity`, `petr-math`, `petr-spatial`, `petr-hw`, `petr-execution` | 1.85, the first with the 2024 edition |
+| `petr-collections`, and `petr` through it | 1.88 |
+
+The `observable` feature of `petr-execution`, and `adapters` which includes it, need 1.88 because
+`ob-serve-a-bowl` does. The tests need a newer Rust than the crates, because `proptest` does.
+
 ## Execution composition
 
 `petr-execution` is deliberately optional. `petr-dispatch`, `petr-temporal`,

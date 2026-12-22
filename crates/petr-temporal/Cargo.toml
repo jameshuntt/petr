@@ -2,6 +2,7 @@
 name = "petr-temporal"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Temporal eligibility, phase clocks, cyclic execution and provenance-preserving temporal pointer authority for PETR."
 repository.workspace = true

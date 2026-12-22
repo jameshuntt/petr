@@ -2,6 +2,7 @@
 name = "petr-protection"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Portable protection requirements and capability negotiation for PETR execution and memory bridges."
 repository.workspace = true

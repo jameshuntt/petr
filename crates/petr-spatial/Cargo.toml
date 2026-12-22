@@ -2,6 +2,7 @@
 name = "petr-spatial"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Spatial routing over petr words: quadrant routing and Morton codes."
 repository.workspace = true

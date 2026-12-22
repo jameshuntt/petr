@@ -2,6 +2,8 @@
 name = "petr-collections"
 version.workspace = true
 edition.workspace = true
+# `const` accessors over `Vec::len`, which is `const` from 1.87; 1.88 is the oldest version tested.
+rust-version = "1.88"
 license.workspace = true
 description = "Keyed arenas, paged keyed arenas and encoded generation-checked handles for petr tagged words."
 repository.workspace = true

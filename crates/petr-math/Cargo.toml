@@ -2,6 +2,7 @@
 name = "petr-math"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "Matrix and math demos using petr selector-style active/nop dispatch."
 repository.workspace = true
