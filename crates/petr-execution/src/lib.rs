@@ -795,8 +795,11 @@ impl ExecutionPlan {
             let resource = match profile.resource {
                 Some(need) => match resources.allocate(need.selector, need.chunks) {
                     Ok(handle) => Some(handle),
-                    Err(err) if profile.obligation == Obligation::Opportunistic => {
-                        let _ = err;
+                    // Opportunistic work waits for a better moment. A need that is no
+                    // allocation has none, so it fails the admission whoever has it.
+                    Err(ResourceError::NotEnough { .. })
+                        if profile.obligation == Obligation::Opportunistic =>
+                    {
                         continue;
                     }
                     Err(err) => {
