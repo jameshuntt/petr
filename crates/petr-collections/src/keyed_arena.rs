@@ -3,6 +3,8 @@ use core::{marker::PhantomData, num::NonZeroUsize, ptr::NonNull};
 use petr_core::{Key, LowTagLayout, ProphecyBits, SelectorWord, TagResult};
 use petr_dispatch::{DispatchResult, OpFrame, OperationTable};
 
+use crate::generations::Generations;
+
 /// Opaque handle for a live [`KeyedArena`] entry.
 ///
 /// The handle is intentionally copyable and inspectable, but it is not a raw
@@ -164,7 +166,8 @@ pub enum KeyedArenaError {
     #[error("arena keyed reveal did not match the live pointer at index {index}")]
     RevealMismatch { index: u32 },
 
-    /// The arena cannot represent or allocate another flat slot index.
+    /// The arena cannot represent or allocate another flat slot index, or the slot has no
+    /// generation left that it has not used.
     #[error("arena capacity exceeded")]
     CapacityExceeded,
 
@@ -194,13 +197,18 @@ pub type KeyedArenaResult<T> = Result<T, KeyedArenaError>;
 ///
 /// A handle cannot access anything unless the owning arena validates all of that
 /// metadata against the live slot.
+///
+/// No pair of slot index and generation is issued twice in the life of an arena, `clear`
+/// included. The first 2^32 - 1 generations come from one counter for the whole arena. After
+/// that each slot counts on by itself, and a slot that has used `u32::MAX` is retired: it stays
+/// vacant, is not in [`free_len`](Self::free_len), and insertion goes on with other slots.
 #[derive(Debug)]
 pub struct KeyedArena<T, const LOW_BITS: usize> {
     key: Key<LOW_BITS>,
     entries: Vec<Option<ArenaEntry<T, LOW_BITS>>>,
     free: Vec<usize>,
     live: usize,
-    next_generation: u32,
+    generations: Generations,
 }
 
 impl<T, const LOW_BITS: usize> Default for KeyedArena<T, LOW_BITS> {
@@ -222,7 +230,7 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
             entries: Vec::new(),
             free: Vec::new(),
             live: 0,
-            next_generation: 1,
+            generations: Generations::new(),
         }
     }
 
@@ -241,7 +249,7 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         self.live == 0
     }
 
-    /// Number of allocated slots, including vacant reusable slots.
+    /// Number of allocated slots, including vacant reusable slots and retired ones.
     pub fn slot_capacity(&self) -> usize {
         self.entries.len()
     }
@@ -257,6 +265,11 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
     }
 
     /// Insert a value and return an opaque arena handle.
+    ///
+    /// # Panics
+    ///
+    /// If all 2^32 slot indexes are in use or retired, which [`TagError`](petr_core::TagError)
+    /// cannot say. [`try_insert`](Self::try_insert) returns that as an error.
     pub fn insert(
         &mut self,
         value: T,
@@ -264,12 +277,33 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         selector: SelectorWord,
         prophecy: ProphecyBits,
     ) -> TagResult<KeyedArenaHandle<T, LOW_BITS>> {
+        match self.try_insert(value, tag, selector, prophecy) {
+            Ok(handle) => Ok(handle),
+            Err(KeyedArenaError::Tag(error)) => Err(error),
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    /// Insert a value and return an opaque arena handle, or
+    /// [`CapacityExceeded`](KeyedArenaError::CapacityExceeded) if there is no slot index left.
+    ///
+    /// The value is dropped if it cannot be inserted.
+    pub fn try_insert(
+        &mut self,
+        value: T,
+        tag: usize,
+        selector: SelectorWord,
+        prophecy: ProphecyBits,
+    ) -> KeyedArenaResult<KeyedArenaHandle<T, LOW_BITS>> {
         LowTagLayout::<LOW_BITS>::validate_tag(tag)?;
         let mut value = Box::new(value);
         let ptr = NonNull::from(value.as_mut());
         let check = self.key.mask_addr(ptr.as_ptr() as usize, tag)?;
-        let generation = self.next_generation;
-        self.next_generation = self.next_generation.wrapping_add(1).max(1);
+        let index = self.vacant_slot()?;
+        let generation = self
+            .generations
+            .issue(index)
+            .ok_or(KeyedArenaError::CapacityExceeded)?;
 
         let entry = ArenaEntry {
             value,
@@ -279,18 +313,34 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
             selector,
             prophecy,
         };
-        let index = if let Some(index) = self.free.pop() {
+        if self.free.pop().is_some() {
             self.entries[index] = Some(entry);
-            index
         } else {
             self.entries.push(Some(entry));
-            self.entries.len() - 1
-        };
+        }
         self.live += 1;
         Ok(self.entries[index]
             .as_ref()
             .expect("inserted arena entry exists")
             .handle(index))
+    }
+
+    /// The slot for the next entry: the last one in `free`, or the one after the last entry.
+    /// It has a generation left.
+    fn vacant_slot(&mut self) -> KeyedArenaResult<usize> {
+        // Only slots that can be used again are put there.
+        if let Some(index) = self.free.last() {
+            return Ok(*index);
+        }
+        // After `clear`, retired slots are passed over again.
+        while self.generations.next(self.entries.len()).is_none() {
+            self.entries.push(None);
+        }
+        let index = self.entries.len();
+        if index > u32::MAX as usize {
+            return Err(KeyedArenaError::CapacityExceeded);
+        }
+        Ok(index)
     }
 
     /// Validate a handle and return the live slot index.
@@ -463,6 +513,10 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
     ///
     /// This is useful when a subsystem wants to explicitly invalidate borrowed or
     /// cached handles without moving or removing the value.
+    ///
+    /// If the slot has used its last generation, the result is
+    /// [`CapacityExceeded`](KeyedArenaError::CapacityExceeded) and nothing has changed: the
+    /// handle is still good. To end it, remove the value and insert it again.
     pub fn refresh_generation(
         &mut self,
         handle: KeyedArenaHandle<T, LOW_BITS>,
@@ -471,8 +525,10 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         let entry = self.entries[index]
             .as_mut()
             .expect("validated live arena entry");
-        entry.generation = self.next_generation;
-        self.next_generation = self.next_generation.wrapping_add(1).max(1);
+        entry.generation = self
+            .generations
+            .issue(index)
+            .ok_or(KeyedArenaError::CapacityExceeded)?;
         Ok(entry.handle(index))
     }
 
@@ -482,7 +538,9 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         let entry = self.entries[index]
             .take()
             .expect("validated live arena entry");
-        self.free.push(index);
+        if self.generations.next(index).is_some() {
+            self.free.push(index);
+        }
         self.live -= 1;
         Ok(*entry.value)
     }
@@ -532,6 +590,157 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         self.entries.clear();
         self.free.clear();
         self.live = 0;
-        self.next_generation = self.next_generation.wrapping_add(1).max(1);
+        self.generations.skip();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! What happens when the 32-bit generations run out. Counters are wound forward here;
+    //! nobody inserts four thousand million values.
+
+    use super::*;
+
+    /// A value without a size: every box of it has the same address, so every check word in an
+    /// arena is the same and only index and generation tell two entries apart.
+    #[derive(Debug, PartialEq)]
+    #[repr(align(16))]
+    struct Unit;
+
+    type Arena = KeyedArena<Unit, 4>;
+    type Handle = KeyedArenaHandle<Unit, 4>;
+
+    fn arena() -> Arena {
+        Arena::with_key(Key::from_seed(0xA11))
+    }
+
+    /// Leave `left` numbers before the largest, as after that many fewer than 2^32 insertions.
+    fn wind(arena: &mut Arena, left: u32) {
+        arena.generations.wind(left);
+    }
+
+    fn insert(arena: &mut Arena) -> Handle {
+        arena
+            .insert(Unit, 3, SelectorWord::new(1, 2, 3), ProphecyBits::unpack(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn an_old_handle_does_not_become_good_again() {
+        let mut arena = arena();
+        let old = insert(&mut arena);
+        arena.remove(old).unwrap();
+        wind(&mut arena, 1);
+        let last = insert(&mut arena);
+        assert_eq!((last.index(), last.generation()), (0, u32::MAX));
+        arena.remove(last).unwrap();
+
+        let later = insert(&mut arena);
+        assert_ne!(later, old);
+        assert!(!arena.contains(old));
+        assert!(!arena.contains(last));
+        assert!(arena.remove(old).is_err());
+        assert!(arena.contains(later));
+    }
+
+    #[test]
+    fn a_refresh_does_not_bring_an_old_handle_back() {
+        let mut arena = arena();
+        let old = insert(&mut arena);
+        wind(&mut arena, 1);
+        let last = arena.refresh_generation(old).unwrap();
+        assert!(!arena.contains(old));
+
+        // There is no larger number for this slot. The handle that is good stays good.
+        assert!(arena.refresh_generation(last).is_err());
+        assert!(arena.contains(last));
+        assert!(!arena.contains(old));
+
+        // And the slot is not used again.
+        arena.remove(last).unwrap();
+        assert_eq!(arena.free_len(), 0);
+        assert_eq!(insert(&mut arena).index(), 1);
+    }
+
+    #[test]
+    fn clear_does_not_bring_an_old_handle_back() {
+        let mut arena = arena();
+        let old = [insert(&mut arena), insert(&mut arena)];
+        wind(&mut arena, 1);
+        let last = arena.refresh_generation(old[0]).unwrap();
+        for _ in 0..3 {
+            arena.clear();
+            assert_eq!((arena.len(), arena.slot_capacity()), (0, 0));
+            let now = [insert(&mut arena), insert(&mut arena), insert(&mut arena)];
+            for stale in [old[0], old[1], last] {
+                assert!(!arena.contains(stale), "{stale:?} among {now:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_handle_of_another_arena_is_refused_at_the_end_too() {
+        let mut a = arena();
+        let mut b = Arena::with_key(Key::from_seed(0xB22));
+        wind(&mut a, 1);
+        wind(&mut b, 1);
+        for _ in 0..4 {
+            let (from_a, from_b) = (insert(&mut a), insert(&mut b));
+            assert_eq!(from_a.generation(), from_b.generation());
+            assert!(!a.contains(from_b));
+            assert!(!b.contains(from_a));
+            a.remove(from_a).unwrap();
+            b.remove(from_b).unwrap();
+        }
+    }
+
+    /// Insert, remove, refresh and clear in a mixed order across the end: no pair of index and
+    /// generation is issued twice, and a handle is good exactly while its entry lives.
+    #[test]
+    fn no_handle_is_issued_twice_across_the_end() {
+        for seed in 1..=if cfg!(miri) { 2 } else { 200u64 } {
+            let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut arena = arena();
+            let mut live: Vec<Handle> = (0..3).map(|_| insert(&mut arena)).collect();
+            let mut issued = live.clone();
+            wind(&mut arena, 1 + (seed % 7) as u32);
+            for _ in 0..60 {
+                random ^= random << 13;
+                random ^= random >> 7;
+                random ^= random << 17;
+                let pick = (random >> 8) as usize % live.len().max(1);
+                match random % 8 {
+                    0..=3 => {
+                        let handle = insert(&mut arena);
+                        assert!(!issued.contains(&handle), "seed {seed}: {handle:?} again");
+                        issued.push(handle);
+                        live.push(handle);
+                    }
+                    4 | 5 if !live.is_empty() => {
+                        arena.remove(live.swap_remove(pick)).unwrap();
+                    }
+                    6 if !live.is_empty() => {
+                        if let Ok(handle) = arena.refresh_generation(live[pick]) {
+                            assert!(!issued.contains(&handle), "seed {seed}: {handle:?} again");
+                            issued.push(handle);
+                            live[pick] = handle;
+                        }
+                    }
+                    7 if random & 0x700 == 0 => {
+                        arena.clear();
+                        live.clear();
+                    }
+                    _ => {}
+                }
+                assert_eq!(arena.len(), live.len());
+                for handle in &issued {
+                    assert_eq!(
+                        arena.contains(*handle),
+                        live.contains(handle),
+                        "seed {seed}"
+                    );
+                }
+            }
+        }
     }
 }
