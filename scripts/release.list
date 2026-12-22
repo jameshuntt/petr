@@ -1,0 +1,18 @@
+# What a release tag of this branch publishes. This is the only file to edit when the selection
+# changes. One crate on each line, in dependency order. scripts/release.sh reads it and
+# scripts/release.sh lint checks it against the manifests on every push.
+#
+#   publish NAME     published by the tag; its version has to be the version in the tag
+#   unchanged NAME   not part of this release; its version has to be on crates.io already
+#   held NAME        never published; to release it, change the word to publish in a commit
+#
+# Crates with publish = false are not listed. Every other crate has to be.
+
+# 0.1.1 moves two crates. The others are the published 0.1.0.
+unchanged petr-core
+unchanged petr-dispatch
+unchanged petr-math
+unchanged petr-spatial
+publish petr-resource
+publish petr-collections
+unchanged petr
