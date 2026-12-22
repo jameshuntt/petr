@@ -11,3 +11,6 @@ readme = "../../README.md"
 [dependencies]
 petr-core = { path = "../petr-core", version = "0.1.0" }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = "1"

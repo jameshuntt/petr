@@ -546,6 +546,7 @@ name = "petr-resource"
 version = "0.1.0"
 dependencies = [
  "petr-core",
+ "proptest",
  "thiserror",
 ]
 
