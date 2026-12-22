@@ -1,6 +1,7 @@
 # The V13.1 gates (TEST_CLOSEOUT.command and the scripts it runs), mapped onto the same jobs as
-# scope and ob-serve-a-bowl. A `v*` tag publishes, after test, arm, miri, loom and fuzz pass,
-# through crates.io trusted publishing: no stored token.
+# scope and ob-serve-a-bowl. A tag vX.Y.Z publishes, after every job but latest-deps has passed,
+# through crates.io trusted publishing: no stored token. What it publishes is in
+# scripts/release.list, and the conditions are in scripts/release.sh.
 name: ci
 
 on:
@@ -46,6 +47,10 @@ jobs:
           fi
       - name: Build every publishable package (TEST_RELEASE.command)
         run: cargo package --workspace --exclude petr-py-bridge --exclude petr-examples --no-verify --registry crates-io
+      - name: The release list fits the manifests, and the release conditions hold (nothing is published)
+        run: |
+          sh scripts/release.sh lint
+          sh scripts/release_test.sh
 
   arm:
     # petr-hw's AArch64 pointer-authentication and memory-tagging code only compiles on aarch64.
@@ -172,46 +177,30 @@ jobs:
       - run: cargo test --workspace --all-targets
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
     needs: [test, arm, msrv, miri, loom, fuzz, runtime]
     runs-on: ubuntu-latest
+    # One run for one tag at a time; a run that publishes is not cancelled.
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
     env:
-      # Dependency order from PUBLISHING.md. Held: petr-execution and the petr facade.
-      # petr-py-bridge and petr-examples are publish = false.
-      CRATES: petr-core petr-protection petr-dispatch petr-collections petr-resource petr-temporal petr-affinity petr-math petr-spatial petr-hw
+      NEEDS_JSON: ${{ toJSON(needs) }}
     steps:
       # Pinned to commits: this job can get a crates.io token. The runner's own stable cargo is used.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Tag matches the workspace version, and CHANGELOG.md has its entry
-        run: |
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "petr-core") | .version')
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != v$version"; exit 1; }
-          grep -qF "## $version (" CHANGELOG.md || { echo "CHANGELOG.md has no '## $version (date)' entry"; exit 1; }
+      - name: May this run publish, and what
+        id: check
+        run: sh scripts/release.sh check
+      # The token exists only after the conditions hold and something is left to publish.
       - uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1
+        if: steps.check.outputs.publish == 'yes'
         id: auth
-      - name: Publish each crate whose version is not on crates.io yet
+      - name: Publish each selected crate whose version is not on crates.io yet
+        if: steps.check.outputs.publish == 'yes'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: |
-          ua="github.com/${GITHUB_REPOSITORY} CI"
-          new=""
-          for c in $CRATES; do
-            v=$(cargo metadata --no-deps --format-version 1 | jq -r --arg c "$c" '.packages[] | select(.name == $c) | .version')
-            case $(curl -s -o /dev/null -w '%{http_code}' -A "$ua" "https://crates.io/api/v1/crates/$c/$v") in
-              200) echo "$c $v is already on crates.io; skipping."; continue ;;
-              404) ;;
-              *) echo "crates.io did not answer for $c $v"; exit 1 ;;
-            esac
-            # Trusted publishing can only be set up for a crate that already exists, so the
-            # first release of a new crate name is published once by an owner, not here.
-            if [ "$(curl -s -o /dev/null -w '%{http_code}' -A "$ua" "https://crates.io/api/v1/crates/$c")" = 404 ]; then
-              echo "$c is a new crate name; its first release needs an owner's cargo publish."
-              new="$new $c"
-              continue
-            fi
-            cargo publish -p "$c" --locked
-          done
-          if [ -n "$new" ]; then echo "Not published, new crate names:$new"; exit 1; fi
+        run: sh scripts/release.sh publish
