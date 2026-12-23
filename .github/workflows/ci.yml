@@ -114,6 +114,13 @@ jobs:
             git clone --depth 1 "https://github.com/jameshuntt/$s.git" "../$s"
             echo "$s: $(git -C "../$s" rev-parse --short HEAD)"
           done
+          # scope moves on by itself, and a release here must not wait for it: a push and a tag take the
+          # last scope that this job passed with. The weekly run takes its main, and shows what changed.
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            git -C ../scope fetch -q --depth 1 origin 320c5bd961598edba4f5eb6a628d40a1c62f5c71
+            git -C ../scope checkout -q FETCH_HEAD
+            echo "scope for this run: $(git -C ../scope rev-parse --short HEAD)"
+          fi
       - name: TEST_LOOM.command (the PETR authority models, then the scope and ob-serve-a-bowl models)
         env:
           RUSTFLAGS: --cfg loom -D warnings
