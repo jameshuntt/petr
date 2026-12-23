@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-23)
 
 `petr-resource` and `petr-collections` only. The other crates of the 0.1 line stay at 0.1.0, and
 `petr` 0.1.0 takes both corrections with the next `cargo update`.
