@@ -76,6 +76,8 @@
 - `petr`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 - `petr-hw`: `SoftwarePac` has `Debug`.
 - `petr-temporal`: `PhaseTask` and `CyclicExecutive` have `Debug`: everything but the closures.
+- `petr`: A test of the facade: every crate is under its module, and the core at the root is the
+  same.
 
 ### Changed
 
