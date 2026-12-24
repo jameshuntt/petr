@@ -27,9 +27,9 @@ impl PacModifier {
     /// Deterministically bind domain/generation/phase style metadata into one
     /// modifier. This is a mixer, not a cryptographic KDF.
     ///
-    /// The three are combined by rotation and XOR first, so they are told apart only while
-    /// `domain` and `generation` stay below 2^21 and `phase` below 2^21: generation 1 of domain 0
-    /// gives the same modifier as generation 0 of domain 2^21.
+    /// The three are combined by rotation and XOR first, so they are told apart only while each
+    /// stays below 2^21: generation 1 of domain 0 gives the same modifier as generation 0 of
+    /// domain 2^21.
     pub fn from_components(domain: u64, generation: u64, phase: u64) -> Self {
         let x = mix64(domain ^ generation.rotate_left(21) ^ phase.rotate_left(43));
         Self(x)
@@ -198,7 +198,7 @@ pub fn native_pac_active() -> bool {
 }
 
 /// `None` if this build or this processor does not have the instruction.
-#[cfg(all(target_arch = "aarch64", feature = "aarch64-pac"))]
+#[cfg(all(not(test), target_arch = "aarch64", feature = "aarch64-pac"))]
 fn native_sign_addr(value: usize, context: usize) -> Option<usize> {
     #[target_feature(enable = "paca,pacg")]
     fn pacia(value: usize, context: usize) -> usize {
@@ -222,7 +222,7 @@ fn native_sign_addr(value: usize, context: usize) -> Option<usize> {
     supported.then(|| unsafe { pacia(value, context) })
 }
 
-#[cfg(not(all(target_arch = "aarch64", feature = "aarch64-pac")))]
+#[cfg(all(not(test), not(all(target_arch = "aarch64", feature = "aarch64-pac"))))]
 fn native_sign_addr(_value: usize, _context: usize) -> Option<usize> {
     None
 }
@@ -233,4 +233,95 @@ const fn mix64(mut x: u64) -> u64 {
     x ^= x >> 27;
     x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
     x ^ (x >> 31)
+}
+
+/// In the unit tests: a processor to order. The integration tests run the real instruction.
+#[cfg(test)]
+fn native_sign_addr(value: usize, context: usize) -> Option<usize> {
+    tests::PROCESSOR.with(|processor| match processor.get() {
+        tests::Processor::WithoutPac => None,
+        tests::Processor::KeyOff => Some(value),
+        tests::Processor::Signing(key) => {
+            // Seven bits above the address, as with 48 bits of address and a top byte that the
+            // system uses.
+            let signature = mix64(key ^ mix64(context as u64) ^ value as u64) >> 57;
+            Some(value | (signature as usize).checked_shl(48).unwrap_or(0))
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::cell::Cell;
+
+    #[derive(Clone, Copy)]
+    pub(super) enum Processor {
+        WithoutPac,
+        KeyOff,
+        Signing(u64),
+    }
+    thread_local! {
+        pub(super) static PROCESSOR: Cell<Processor> = const { Cell::new(Processor::WithoutPac) };
+    }
+
+    fn pointer(tag: usize) -> TaggedNonNull<u8, 4> {
+        let address = core::ptr::without_provenance_mut(0x7F12_3450);
+        TaggedNonNull::new(NonNull::new(address).unwrap(), tag).unwrap()
+    }
+
+    #[test]
+    fn nothing_is_signed_where_signing_does_nothing() {
+        for processor in [Processor::WithoutPac, Processor::KeyOff] {
+            PROCESSOR.set(processor);
+            assert!(!native_pac_active());
+            assert_eq!(
+                NativePacToken::sign(pointer(1), PacModifier::new(1)).unwrap_err(),
+                PacError::NativeUnavailable
+            );
+        }
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_token_passes_with_its_modifier_and_tag_and_key() {
+        for key in 1..50 {
+            PROCESSOR.set(Processor::Signing(key));
+            assert!(native_pac_active());
+            let (tagged, modifier) = (pointer(3), PacModifier::new(key));
+            let token = NativePacToken::sign(tagged, modifier).unwrap();
+            assert_eq!(token.authenticate(modifier), Ok(tagged.clean()));
+            assert_eq!(token.signed_addr() & 0xFFFF_FFFF_FFFF, tagged.clean_addr());
+
+            // One of 128 passes by chance: among 256, more than 12 do not.
+            let wrong = (1000..1256).map(|n| token.authenticate(PacModifier::new(n)));
+            let refused = wrong.filter(|result| *result == Err(PacError::AuthenticationFailed));
+            assert!(refused.count() > 244);
+
+            let other_tag = NativePacToken {
+                tagged: pointer(4),
+                ..token
+            };
+            let moved = (0..64u64).filter(|n| {
+                PROCESSOR.set(Processor::Signing(key + 1000 * n));
+                let token = NativePacToken::sign(tagged, modifier).unwrap();
+                NativePacToken {
+                    signed_addr: token.signed_addr,
+                    ..other_tag
+                }
+                .authenticate(modifier)
+                .is_ok()
+            });
+            assert!(moved.count() < 8);
+            PROCESSOR.set(Processor::KeyOff);
+            // Signed while the key was on, and then on a thread where it is off.
+            let off = token.authenticate(modifier);
+            assert_eq!(off.is_ok(), token.signed_addr() == tagged.clean_addr());
+            PROCESSOR.set(Processor::WithoutPac);
+            assert_eq!(
+                token.authenticate(modifier),
+                Err(PacError::NativeUnavailable)
+            );
+        }
+    }
 }

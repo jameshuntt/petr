@@ -174,3 +174,30 @@ fn a_token_can_be_printed_whatever_the_value_is() {
         assert!(text.contains(&word), "{text}");
     }
 }
+
+/// The mixer is the last step of SplitMix64, whose first numbers from state 0 are well known.
+/// Modifiers and signatures change with it.
+#[test]
+fn the_mixer_is_that_of_splitmix64() {
+    const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
+    for (state, output) in [
+        (GAMMA, 0xE220_A839_7B1D_CDAF),
+        (GAMMA.wrapping_mul(2), 0x6E78_9E6A_A1B9_65F4),
+        (GAMMA.wrapping_mul(3), 0x06C4_5D18_8009_454F),
+    ] {
+        assert_eq!(PacModifier::from_components(state, 0, 0).0, output);
+    }
+}
+
+#[test]
+fn a_generation_counts_the_retags() {
+    let mut value = Aligned([0; 64]);
+    let tagged = TaggedNonNull::<Aligned, 4>::from_mut(&mut value, 1).unwrap();
+    let tag = MteTag::new(3).unwrap();
+    let mut allocation = MteAllocation::new(tagged, tag);
+    for generation in 1..5 {
+        assert_eq!(allocation.generation(), generation);
+        assert_eq!(allocation.issue().generation(), generation);
+        allocation.retag(tag).unwrap();
+    }
+}
