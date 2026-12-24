@@ -1,0 +1,19 @@
+readme {
+  example "accounting"
+  failure "accounting"
+  guarantee {
+    text "Every combination of operation and resource keeps the number of chunks, or is refused."
+    test "tests/capacity_conservation.rs::every_combination_conserves_or_refuses"
+  }
+  guarantee {
+    text "A refused request changes nothing and says what there was."
+    test "tests/capacity_conservation.rs::a_refused_request_changes_nothing_and_says_what_there_was"
+  }
+  guarantee {
+    text "A handle does not become good again when its number comes round."
+    test "src/lib.rs::tests::a_handle_does_not_become_good_again_when_generations_come_round"
+  }
+  limitation "It counts: it allocates no memory and no storage."
+  limitation "Dropping a handle releases nothing."
+  limitation "`ResourceScheduler` keeps no account: it cannot know whether what is released was ever acquired."
+}

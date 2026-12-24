@@ -1,0 +1,12 @@
+readme {
+  example "morton"
+  guarantee {
+    text "The largest coordinates come back from their code."
+    test "tests/whole_domains.rs::the_largest_coordinates_come_back"
+  }
+  guarantee {
+    text "A route is the last digits of the code, at every depth."
+    test "tests/whole_domains.rs::a_route_is_the_last_digits_of_the_code_at_every_depth"
+  }
+  limitation "Nothing is refused: a tree of depth `d` covers the coordinates below `2^d`, and larger ones wrap around."
+}

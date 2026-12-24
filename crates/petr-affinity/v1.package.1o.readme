@@ -1,0 +1,18 @@
+readme {
+  example "placement"
+  failure "placement"
+  guarantee {
+    text "For every small set of CPUs the choice is the one the written rule gives."
+    test "tests/refusals.rs::every_small_placement_is_as_the_rule_says"
+  }
+  guarantee {
+    text "A CPU that is taken is never chosen."
+    test "tests/hardening.rs::deterministic_fallback_never_selects_an_occupied_cpu"
+  }
+  guarantee {
+    text "Pinning works or says that it does not."
+    test "tests/refusals.rs::pinning_works_or_says_that_it_does_not"
+  }
+  limitation "`resolve` reserves nothing: the caller keeps the list of the CPUs that are taken."
+  limitation "Pinning needs the feature `core-affinity`, and macOS does not pin."
+}

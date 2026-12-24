@@ -1,3 +1,6 @@
+//! An operation that waits for its time window, and a profile turned into a task policy and a
+//! wake key. It prints nothing; its assertions hold.
+
 use petr_affinity::Placement;
 use petr_dispatch::{OpArg, OpFrame, OperationTable};
 use petr_execution::dispatch_bridge::{DispatchOutcome, execute_if_eligible};

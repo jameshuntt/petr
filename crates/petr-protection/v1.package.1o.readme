@@ -1,0 +1,13 @@
+readme {
+  example "need"
+  failure "need"
+  guarantee {
+    text "A requirement is met by exactly the sets that contain it."
+    test "tests/every_pair.rs::a_requirement_is_met_by_the_sets_that_contain_it"
+  }
+  guarantee {
+    text "A refusal names what was needed and what there was."
+    test "tests/every_pair.rs::a_refusal_names_what_was_needed_and_what_there_is"
+  }
+  limitation "It protects nothing and asks no processor: a backend says itself what it can do."
+}

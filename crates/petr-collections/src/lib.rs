@@ -43,5 +43,5 @@ pub use tagged_vec::*;
 
 /// Compiles and runs the code in the README.
 #[cfg(doctest)]
-#[doc = include_str!("../README.md")]
+#[doc = include_str!("../GUIDE.md")]
 struct Readme;

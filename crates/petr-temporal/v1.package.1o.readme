@@ -1,0 +1,20 @@
+readme {
+  example "window"
+  failure "window"
+  guarantee {
+    text "A window is open where its mask says."
+    test "tests/limits.rs::a_window_is_open_where_the_mask_says"
+  }
+  guarantee {
+    text "What was issued before a transition is never accepted after it."
+    test "tests/temporal.rs::generation_prevents_phase_revival"
+    test "tests/temporal.rs::generation_capability_does_not_revive"
+  }
+  guarantee {
+    text "A task that panics does not run twice in its slot."
+    test "tests/limits.rs::a_task_that_panics_does_not_run_twice_in_its_slot"
+  }
+  limitation "Tasks run on the thread that calls `step`."
+  limitation "An authority does not know its clone: give each one a domain of its own."
+  limitation "A pointer authority checks phase and generation; whether the value is still there it cannot know."
+}

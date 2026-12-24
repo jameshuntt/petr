@@ -1,0 +1,19 @@
+readme {
+  example "stale_handle"
+  failure "stale_handle"
+  guarantee {
+    text "A handle of a value that is gone is refused, also when its place is used again."
+    test "tests/arena_model.rs::arenas_agree_with_the_list"
+    test "src/keyed_arena.rs::tests::an_old_handle_does_not_become_good_again"
+  }
+  guarantee {
+    text "No handle is given out twice, also at the end of the counter."
+    test "src/keyed_arena.rs::tests::no_handle_is_issued_twice_across_the_end"
+  }
+  guarantee {
+    text "Every value is dropped once."
+    test "tests/paged_arena_invariants.rs::reset_and_clear_drop_each_initialized_value_exactly_once"
+  }
+  limitation "The check word of a handle is no authentication: who can make handles can guess one."
+  limitation "Two arenas with one key can take each other's handles when memory is given from one to the other: use `new_randomized`."
+}

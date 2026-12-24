@@ -1,0 +1,13 @@
+readme {
+  example "skip"
+  guarantee {
+    text "A matrix multiplies as a dense one does."
+    test "tests/naive_reference.rs::any_matrix_multiplies_like_a_dense_one"
+  }
+  guarantee {
+    text "Only a skip hint leaves a cell out."
+    test "tests/naive_reference.rs::only_a_skip_hint_leaves_a_cell_out"
+  }
+  limitation "It is a demonstration and no library for linear algebra."
+  limitation "Nothing is refused: a cell outside of the matrix is left out, and a short vector counts as if it ended in zeros."
+}
