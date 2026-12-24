@@ -58,9 +58,15 @@ impl<const LOW_BITS: usize> Key<LOW_BITS> {
     pub const fn mask(self) -> usize { self.mask }
 
     /// Mask a clean aligned address and attach a low tag.
+    ///
+    /// [`TagError::NullAddress`] if `addr` is zero, which [`reveal_addr`](Self::reveal_addr)
+    /// would refuse.
     pub fn mask_addr(self, addr: usize, tag: usize) -> TagResult<NonZeroUsize> {
         LowTagLayout::<LOW_BITS>::validate_tag(tag)?;
         LowTagLayout::<LOW_BITS>::validate_addr(addr)?;
+        if addr == 0 {
+            return Err(TagError::NullAddress);
+        }
         let word = (addr ^ self.mask) | tag;
         NonZeroUsize::new(word).ok_or(TagError::NullAddress)
     }
