@@ -748,6 +748,7 @@ dependencies = [
  "liaise",
  "proptest",
  "serde",
+ "test-spec-contract",
  "thiserror",
  "zeroize",
 ]
@@ -1286,6 +1287,10 @@ dependencies = [
  "rustix",
  "windows-sys",
 ]
+
+[[package]]
+name = "test-spec-contract"
+version = "0.1.0"
 
 [[package]]
 name = "thiserror"
