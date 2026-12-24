@@ -44,18 +44,23 @@ pub struct BranchlessQuadtree {
 }
 
 impl BranchlessQuadtree {
-    /// Create a router with fixed depth.
+    /// Create a router with fixed depth. Coordinates have 32 bits, so with a depth over 32 the
+    /// levels above those are quadrant 0 for every point.
     pub const fn new(depth: u8) -> Self {
         Self { depth }
     }
 
     /// Route a point by arithmetic quadrant extraction.
     pub fn route(self, point: Point2) -> Vec<QuadStep> {
+///
+/// A tree of depth `d` covers the coordinates below `2^d`. Of larger ones only the low `d` bits
+/// are used, so a point outside is routed like the one inside that it wraps around to.
         let morton = Morton2::encode(point).0;
         let mut steps = Vec::with_capacity(self.depth as usize);
         for level in 0..self.depth {
-            let shift = (self.depth - level - 1) * 2;
-            let quadrant = ((morton >> shift) & 0b11) as u8;
+            let shift = u32::from(self.depth - level - 1) * 2;
+            // Past the 64 bits of the code there is nothing: the highest levels are 0.
+            let quadrant = (morton.checked_shr(shift).unwrap_or(0) & 0b11) as u8;
             let selector = SelectorWord::new(0x0A, quadrant & 0x0F, level);
             steps.push(QuadStep {
                 level,
