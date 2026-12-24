@@ -1,7 +1,6 @@
 # Testing
 
-PETR uses layered validation. The bundle-level commands are the canonical gates
-for an ecosystem/release candidate.
+PETR uses layered validation. Everything here runs in this repository alone.
 
 ## Ordinary workspace tests
 
@@ -13,56 +12,51 @@ These cover pointer/word invariants, collections, resources, temporal windows,
 affinity, execution admission, dependency state, authority, math, and spatial
 routing.
 
-## Ecosystem evolution
+The new tests of the crates compare with a small model or go through a whole small domain; the
+model is written in the test and shares no code with the crate. Random sequences have fixed seeds.
+
+## Miri
 
 ```bash
-./TEST_EVOLUTION.command
+scripts/miri_gate.sh             # default and strict-provenance passes (nightly)
 ```
 
-Runs the current PETR/allot integration matrix and confirms the local runtime
-composition.
-
-## Hostile verification
+Thirty-two bit words, without a machine that has them:
 
 ```bash
-./TEST_VERIFICATION.command
+cargo +nightly miri test --target i686-unknown-linux-gnu -p petr-core
 ```
 
-This composes four gates:
-
-- `TEST_EVOLUTION.command` — ordinary/integration behavior
-- `TEST_LOOM.command` — PETR authority interleavings plus existing scope and
-  ob-serve-a-bowl concurrency models
-- `TEST_MIRI.command` — focused unsafe/provenance-sensitive tests, including a
-  strict-provenance arena check
-- `TEST_FUZZ.command` — five cargo-fuzz targets covering selector decoding, TOML
-  operations, encoded handles, execution-authority sequences, and resource-handle
-  sequences
-
-A successful run ends with `VERIFICATION PASS`. `PETR_FUZZ_SECONDS` controls the
-per-target fuzz-smoke duration.
-
-## Release/package gate
+## Loom
 
 ```bash
-./TEST_RELEASE.command
+RUSTFLAGS="--cfg loom" cargo test -p petr-execution --test loom_authority --release
 ```
 
-Runs hardening, the PETR feature/target matrix, examples, and package construction
-for all publishable PETR crates plus `allot`. It does not publish anything. A
-successful run ends with `RELEASE PASS`.
+Only `petr-execution` has state of its own that threads share. `AtomicTaggedWord` passes one
+atomic through; its test is for Miri.
 
-## Final current-scope closeout
+## Fuzzing
 
 ```bash
-./TEST_CLOSEOUT.command
+scripts/fuzz_smoke.sh            # ten seconds for each of the five targets (nightly, cargo-fuzz)
 ```
 
-This is the final pre-publication gate. It reruns hostile verification and the
-release/package gate, then checks rustfmt, all PETR targets/features, Cargo
-metadata, and the architecture dependency boundary. A successful run ends with
-`CLOSEOUT PASS`.
+## Native AArch64 code
 
-`CLOSEOUT PASS` closes PETR's current architectural scope; it does not prohibit
-future bug fixes, performance work, portability, hardware PAC/MTE work, stronger
-validation, or narrowly required adapters.
+```bash
+cargo test -p petr-hw --all-features                      # runs PAC if the system has it on
+cargo build -p petr-hw --all-features --target aarch64-unknown-linux-gnu
+```
+
+`cargo check` is not enough here: it does not assemble anything.
+
+## Packages
+
+```bash
+cargo package --workspace --exclude petr-py-bridge --exclude petr-examples --no-verify --registry crates-io
+sh scripts/release.sh lint       # publishes nothing
+```
+
+`.github/workflows/ci.yml` runs all of this on every push. The `TEST_*.command` files that it names
+belong to a larger bundle and are not in this repository.

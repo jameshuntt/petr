@@ -6,7 +6,7 @@ This revision moves the project from demo-only pointer tricks toward a safer exp
 
 ### Provenance-preserving keyed containers
 
-`KeyedDispatchVec<T, LOW_BITS>` keeps the real `NonNull<T>` inside the collection and uses the IV/key-masked word as a **capability/check word**, not as the only source of dereference. That matters for Rust strict provenance: an integer-looking address should not be treated as the sole authority for recreating a valid pointer.
+`KeyedDispatchVec<T, LOW_BITS>` owns each value in a `Box`, reaches it only through that, and uses the IV/key-masked word as a **capability/check word**, not as the only source of dereference. That matters for Rust strict provenance: an integer-looking address should not be treated as the sole authority for recreating a valid pointer.
 
 ### Opaque handles
 
@@ -27,7 +27,7 @@ The handle is copyable, but it cannot dereference by itself. The collection vali
 
 ### KeyedArena
 
-`KeyedArena<T, LOW_BITS>` is the generalized hardened storage layer. It keeps stable boxed values, real `NonNull<T>` provenance internally, keyed check words, low tags, selectors, prophecy bits, and generation-checked opaque handles. It supports insertion, removal/reuse, `get`, `get_mut`, metadata updates, explicit generation refresh, live handle enumeration, and dispatch through `OperationTable`.
+`KeyedArena<T, LOW_BITS>` is the generalized hardened storage layer. It keeps stable boxed values, keyed check words, low tags, selectors, prophecy bits, and generation-checked opaque handles. It supports insertion, removal/reuse, `get`, `get_mut`, metadata updates, explicit generation refresh, live handle enumeration, and dispatch through `OperationTable`.
 
 This is the preferred foundation for future arena/slab/resource policies because it centralizes the handle validation model instead of duplicating it in every collection.
 
@@ -71,7 +71,7 @@ The primitive pointer wrappers now separate two cases:
 
 `TaggedNonNull` and `SplitTaggedNonNull` preserve provenance on the normal `new`/`from_mut` paths. `KeyedTaggedNonNull::new` also keeps the original pointer provenance, while `from_stored_word` is intentionally documented as a raw/check-word constructor.
 
-This means the collection layer can remain strict-provenance clean: hardened containers dereference their owned `Box<T>`/`NonNull<T>` storage and use masked words only for validation.
+This means the collection layer can remain strict-provenance clean: hardened containers dereference their owned `Box<T>` storage and use masked words only for validation.
 
 ## Execution hardening
 

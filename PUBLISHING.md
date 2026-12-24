@@ -29,19 +29,10 @@ release sequence yet (`publish = false`).
 
 ## Before publishing
 
-From the ecosystem bundle, run:
+Run what `TESTING.md` lists. Building the packages publishes nothing:
 
 ```bash
-./TEST_RELEASE.command
-```
-
-That gate includes V3 hardening plus package construction for every publishable
-PETR crate. It does not publish anything.
-
-The package-only commands are equivalent to:
-
-```bash
-cargo package --manifest-path petr/Cargo.toml --workspace --exclude petr-py-bridge --exclude petr-examples --allow-dirty --no-verify --registry crates-io
+cargo package --workspace --exclude petr-py-bridge --exclude petr-examples --allow-dirty --no-verify --registry crates-io
 ```
 
 `--no-verify` is used for the pre-publication package pass because verification
@@ -52,7 +43,8 @@ performs the registry-backed verification.
 
 ## Publish
 
-Wait for the crates.io index to expose each crate/version before publishing the
+A tag `vX.Y.Z` publishes what `scripts/release.list` selects; `petr-execution` and `petr` are held there.
+By hand, wait for the crates.io index to expose each crate/version before publishing the
 next dependent crate:
 
 ```bash
@@ -72,7 +64,7 @@ cargo publish -p petr
 
 ## Versioning
 
-The workspace version is declared once in `petr/Cargo.toml` under
+The workspace version is declared once in `Cargo.toml` under
 `workspace.package.version`. Internal path dependencies also contain an explicit
 registry version, currently `0.2.1`. When the release version changes, update
 both the workspace version and every internal `version = "..."` requirement in

@@ -9,7 +9,7 @@ authority**.
 - Raw words are not safe pointers.
 - Masked/keyed words are verification/capability checks, not dereference authority.
 - Handles are valid only inside the arena/collection that created them.
-- The arena keeps provenance-carrying pointers internally and validates handles before access.
+- The arena owns the values, validates a handle before access, and gives a reference from what it owns. It never makes a pointer from a word.
 - Generation changes invalidate old handles.
 - Selector and prophecy metadata are part of validation when they are carried by a handle.
 - Low-bit tags require allocation alignment of at least `2^LOW_BITS`.
@@ -27,11 +27,18 @@ It never serializes a raw address. A decoded handle must be validated by the own
 The pointer-heavy crates are expected to pass Miri, including strict provenance mode:
 
 ```bash
-MIRIFLAGS="-Zmiri-strict-provenance" cargo +nightly miri test -p petr_core
-MIRIFLAGS="-Zmiri-strict-provenance" cargo +nightly miri test -p petr_collections
+MIRIFLAGS="-Zmiri-strict-provenance" cargo +nightly miri test -p petr-core
+MIRIFLAGS="-Zmiri-strict-provenance" cargo +nightly miri test -p petr-collections
 ```
 
 If those fail, treat the failure as a hard correctness issue until proven otherwise.
+
+## Pointers inside handles
+
+`TaggedVec`, `KeyedTaggedVec`, `DispatchVec` and `TaggedSlab` hand out the pointer itself, in a
+`TaggedNonNull` or `KeyedTaggedNonNull`. Reading through it is `unsafe`, and sound while the value is
+in the collection and nobody has borrowed it mutably since the pointer was taken. Writing through it
+is not sound for a `TaggedVec`. The other arenas hand out no pointers.
 
 ## Step 67I paged keyed arena
 
