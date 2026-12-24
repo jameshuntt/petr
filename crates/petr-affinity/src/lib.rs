@@ -114,9 +114,26 @@ pub enum AffinityError {
     PinningFailed(CpuId),
 }
 
+/// Keep the calling thread on one CPU from now on.
+///
+/// Works on Linux, Android, Windows, FreeBSD and NetBSD with the feature `core-affinity`, and is
+/// an error without it. On macOS it is [`AffinityError::PinningFailed`]: the system has no
+/// pinning. An error leaves the thread as it was.
 pub fn pin_current(cpu: CpuId) -> Result<(), AffinityError> {
     #[cfg(feature = "core-affinity")]
     {
+        // How many CPUs the set has places for that `core_affinity` passes to the system. It takes
+        // the number as an index or a shift: past the end it panics, or pins to another CPU.
+        let places = match std::env::consts::OS {
+            "android" if cfg!(target_pointer_width = "32") => 32,
+            "linux" | "android" => 1024,
+            "freebsd" => 256,
+            "windows" => 64,
+            _ => usize::MAX,
+        };
+        if cpu.0 >= places {
+            return Err(AffinityError::PinningFailed(cpu));
+        }
         if core_affinity::set_for_current(core_affinity::CoreId { id: cpu.0 }) {
             Ok(())
         } else {
