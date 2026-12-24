@@ -190,6 +190,38 @@ fn the_largest_gap_that_is_replayed_is_max_slots() {
     }
 }
 
+/// A gap of more slots than a `usize` counts is larger than every `max_slots`, the largest one
+/// too. Bounded: the task ends a replay that goes on, after 1,000 slots.
+#[test]
+fn a_gap_that_no_usize_holds_is_larger_than_every_max_slots() {
+    let clock = clock(Duration::from_nanos(1), 1);
+    let mut executive = CyclicExecutive::with_clock(clock.clone()).unwrap();
+    executive.set_missed_window_policy(MissedWindowPolicy::Replay {
+        max_slots: usize::MAX,
+    });
+    let runs = Arc::new(Mutex::new(0u32));
+    let counter = Arc::clone(&runs);
+    executive
+        .add_task(PhaseTask::every_cycle("counts", PhaseId(0), move |_| {
+            let mut runs = counter.lock().unwrap();
+            *runs += 1;
+            assert!(*runs <= 1000, "the replay goes on");
+        }))
+        .unwrap();
+    executive.step_at_elapsed(Duration::ZERO).unwrap();
+    // 2^70 slots later: more than a `usize` counts, where it has 64 bits too.
+    let mut tick = clock.tick_at_elapsed(Duration::ZERO);
+    tick.slot_index = 1 << 70;
+    tick.cycle_index = 1 << 70;
+    let step = catch_unwind(AssertUnwindSafe(|| executive.step_tick(tick)));
+    let result = step.expect("a gap of 2^70 slots was replayed slot by slot");
+    assert!(
+        matches!(result, Err(TemporalError::MissedSlots { .. })),
+        "{result:?}"
+    );
+    assert_eq!(*runs.lock().unwrap(), 1);
+}
+
 /// What the documentation of the policy says about going on.
 #[test]
 fn a_refused_step_is_refused_again_until_the_policy_lets_it_pass() {
