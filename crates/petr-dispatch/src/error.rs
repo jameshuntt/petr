@@ -15,7 +15,9 @@ pub enum DispatchError {
     InvalidInput(String),
 
     /// TOML config declared an operation type this crate does not know.
-    #[error("unknown operation type: {0}")]
+    #[error(
+        "unknown operation type: {0}; expected nop, add_prefix, add_suffix, octal_multiply, octal_add, octet_encode, octet_add, acc_add or acc_mul"
+    )]
     UnknownOperationType(String),
 
     /// TOML config omitted a required parameter.

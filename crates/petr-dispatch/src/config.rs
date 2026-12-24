@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use serde::Deserialize;
 
 use crate::{
-    DispatchError, DispatchResult, OpArg, OperationTable, op_acc_add, op_acc_mul, op_add_prefix,
-    op_add_suffix, op_nop, op_octal_add, op_octal_multiply, op_octet_add, op_octet_encode,
+    DispatchError, DispatchResult, OpArg, OperationTable, builtins::digits_arg, op_acc_add,
+    op_acc_mul, op_add_prefix, op_add_suffix, op_nop, op_octal_add, op_octal_multiply,
+    op_octet_add, op_octet_encode,
 };
 
 /// Top-level operation TOML config.
@@ -30,7 +31,7 @@ pub struct OperationDefinition {
     pub value: Option<i64>,
 }
 
-/// Parse a selector string like `0x10`, `10`, or `32`.
+/// Parse a selector string like `0x10` (16), `10` (ten) or `32`. Spaces around it are ignored.
 pub fn parse_selector(text: &str) -> DispatchResult<u8> {
     let trimmed = text.trim();
     let parsed = if let Some(hex) = trimmed
@@ -41,10 +42,17 @@ pub fn parse_selector(text: &str) -> DispatchResult<u8> {
     } else {
         trimmed.parse::<u8>()
     };
-    parsed.map_err(|_| DispatchError::InvalidInput(format!("bad selector `{text}`")))
+    parsed.map_err(|_| {
+        DispatchError::InvalidInput(format!(
+            "bad selector `{text}`: expected 0 to 255 or 0x00 to 0xFF"
+        ))
+    })
 }
 
 /// Build an operation table from TOML text.
+///
+/// A mistake in the TOML itself is [`DispatchError::InvalidInput`] with the message and the
+/// place that the parser gives. The rest is as for [`table_from_config`].
 pub fn table_from_toml(text: &str) -> DispatchResult<OperationTable> {
     let config: OperationConfig =
         toml::from_str(text).map_err(|e| DispatchError::InvalidInput(e.to_string()))?;
@@ -52,10 +60,32 @@ pub fn table_from_toml(text: &str) -> DispatchResult<OperationTable> {
 }
 
 /// Build an operation table from a parsed config.
+///
+/// Refused are: a selector that is no byte, two names for one selector (`"0x10"` and `"16"`),
+/// an unknown operation type, a parameter that is missing, and a number that the operation
+/// could not use. Of several mistakes, the one with the lowest selector is reported.
+///
+/// Parameters that an operation does not take are ignored, and so are keys that no operation
+/// knows. `acc_add` without `value` adds 1, `acc_mul` without `multiplier` multiplies by 2; a
+/// misspelled key has the same effect.
 pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTable> {
+    // The map has no order of its own: without this one, what is kept or reported would vary.
+    let mut names: Vec<_> = config.operations.into_iter().collect();
+    names.sort_by(|(a, _), (b, _)| a.cmp(b));
+    let mut operations = Vec::with_capacity(names.len());
+    for (name, op) in names {
+        operations.push((parse_selector(&name)?, name, op));
+    }
+    operations.sort_by_key(|(selector, ..)| *selector);
+    if let Some(pair) = operations.windows(2).find(|pair| pair[0].0 == pair[1].0) {
+        return Err(DispatchError::InvalidInput(format!(
+            "`{}` and `{}` are the same selector",
+            pair[0].1, pair[1].1
+        )));
+    }
+
     let mut table = OperationTable::new();
-    for (selector_text, op) in config.operations {
-        let selector = parse_selector(&selector_text)?;
+    for (selector, _, op) in operations {
         let name = op.op_type.clone();
         match op.op_type.as_str() {
             "nop" => table.register(selector, name, op_nop, OpArg::default()),
@@ -78,6 +108,7 @@ pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTab
                     op: name.clone(),
                     param: "multiplier",
                 })?;
+                check_digits_arg(&name, "multiplier", n)?;
                 table.register(selector, name, op_octal_multiply, OpArg::n(n));
             }
             "octal_add" => {
@@ -85,6 +116,7 @@ pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTab
                     op: name.clone(),
                     param: "value",
                 })?;
+                check_digits_arg(&name, "value", n)?;
                 table.register(selector, name, op_octal_add, OpArg::n(n));
             }
             "octet_encode" => table.register(selector, name, op_octet_encode, OpArg::default()),
@@ -93,6 +125,7 @@ pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTab
                     op: name.clone(),
                     param: "value",
                 })?;
+                check_digits_arg(&name, "value", n)?;
                 table.register(selector, name, op_octet_add, OpArg::n(n));
             }
             "acc_add" => {
@@ -108,4 +141,13 @@ pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTab
         }
     }
     Ok(table)
+}
+
+/// The operations on digits take a number of 32 bits without a sign.
+fn check_digits_arg(op: &str, param: &str, n: i64) -> DispatchResult<()> {
+    digits_arg(n).map(drop).map_err(|_| {
+        DispatchError::InvalidInput(format!(
+            "`{param} = {n}` for operation `{op}` is not from 0 to 2^32 - 1"
+        ))
+    })
 }
