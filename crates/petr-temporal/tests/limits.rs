@@ -4,11 +4,11 @@ use std::num::{NonZeroU64, NonZeroUsize};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use petr_temporal::{
-    Authority, CyclicExecutive, MissedWindowPolicy, PhaseClock, PhaseId, PhaseTask, StepReport,
-    TemporalError, TemporalPointerAuthority, Tick, TraceEventKind, Window,
+    Authority, CyclicExecutive, IdleStrategy, MissedWindowPolicy, PhaseClock, PhaseId, PhaseTask,
+    StepReport, TemporalError, TemporalPointerAuthority, Tick, TraceEventKind, Window,
 };
 
 fn clock(slot: Duration, phases: usize) -> PhaseClock {
@@ -369,4 +369,57 @@ fn a_pointer_is_good_in_the_phase_it_was_issued_in() {
         TemporalPointerAuthority::<4>::new(clock(slot, 1), 16),
         Err(TemporalError::Tag(_))
     ));
+}
+
+/// What the accessors say is what was given and what is compared.
+#[test]
+fn the_accessors_give_what_was_put_in() {
+    let window = Window::new(9, 0b101, 13).unwrap();
+    let parts = (window.period(), window.mask(), window.phase_offset());
+    assert_eq!(parts, (9, 0b101, 13 % 9));
+
+    let mut authority = Authority::new(77);
+    let first = authority.issue(window);
+    authority.transition().unwrap();
+    authority.transition().unwrap();
+    let third = authority.issue(window);
+    assert_eq!((first.domain(), first.generation()), (77, 1));
+    assert_eq!((third.domain(), third.generation()), (77, 3));
+    assert_eq!((authority.domain(), authority.generation()), (77, 3));
+    assert_eq!(third.window(), window);
+
+    let mut value = Aligned(1);
+    let pointer = NonNull::from(&mut value);
+    let slot = Duration::from_millis(1);
+    let mut authority = TemporalPointerAuthority::<4>::new(clock(slot, 4), 5).unwrap();
+    authority.transition().unwrap();
+    authority.transition().unwrap();
+    let handle = authority.issue_at_elapsed(pointer, slot * 3).unwrap();
+    assert_eq!((authority.generation(), handle.generation()), (3, 3));
+    let top = 3 << (usize::BITS - 8);
+    if pointer.as_ptr() as usize >> (usize::BITS - 8) == 0 {
+        assert_eq!(handle.word(), top | pointer.as_ptr() as usize | 5);
+    }
+}
+
+/// By the real clock, with bounds that a slow machine keeps to as well.
+#[test]
+fn running_for_a_while_steps_until_the_time_is_up() {
+    let started = Instant::now();
+    let slot = Duration::from_millis(1);
+    let (mut executive, slots) = every_slot(slot);
+    // A sleep over many slots, so that the task runs a few times and not a hundred.
+    executive.set_idle_strategy(IdleStrategy::Sleep(slot * 20));
+    executive.run_for(slot * 50).unwrap();
+    assert!(started.elapsed() >= slot * 50);
+    let slots = slots.lock().unwrap();
+    // At 0, 20 and 40 at best, and at least once more after the first.
+    assert!((2..=3).contains(&slots.len()), "{slots:?}");
+    assert!(*slots.last().unwrap() >= 20, "{slots:?}");
+    assert!(executive.clock().elapsed() >= slot * 50);
+
+    // No time at all: not one step.
+    let (mut executive, slots) = every_slot(slot);
+    executive.run_for(Duration::ZERO).unwrap();
+    assert!(slots.lock().unwrap().is_empty());
 }

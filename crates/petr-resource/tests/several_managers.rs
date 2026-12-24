@@ -284,3 +284,24 @@ fn a_second_release_says_what_may_be_wrong() {
     );
     manager.release(second).unwrap();
 }
+
+#[test]
+fn slots_are_numbered_from_zero_and_the_last_free_one_is_used_first() {
+    let mut manager: ResourceManager = ResourceManager::new_randomized(1, ResourcePool::new(9, 0));
+    let take = |manager: &mut ResourceManager| {
+        let handle = manager.acquire(ResourceKind::Ram, ChunkClass::K4, 1);
+        handle.unwrap()
+    };
+    let handles: Vec<_> = (0..4).map(|_| take(&mut manager)).collect();
+    assert_eq!(
+        handles
+            .iter()
+            .map(|handle| handle.index())
+            .collect::<Vec<_>>(),
+        [0, 1, 2, 3]
+    );
+    manager.release(handles[1]).unwrap();
+    manager.release(handles[2]).unwrap();
+    let again = [take(&mut manager), take(&mut manager), take(&mut manager)];
+    assert_eq!(again.map(|handle| handle.index()), [2, 1, 4]);
+}
