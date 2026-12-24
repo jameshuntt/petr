@@ -1,0 +1,17 @@
+readme {
+  example "tagged"
+  guarantee {
+    text "A tag never changes the address it is stored with."
+    test "tests/core_invariants.rs::with_tag_preserves_address_and_only_changes_low_bits"
+  }
+  guarantee {
+    text "A width over 12 bits is an error and not a panic."
+    test "tests/word_edges.rs::a_width_over_twelve_is_an_error_and_not_a_panic"
+  }
+  guarantee {
+    text "The bits of a `KeyMaterial` are 0 after it is dropped."
+    test "tests/word_edges.rs::key_material_is_wiped_when_it_is_dropped"
+  }
+  limitation "Reading through a pointer made from a word is undefined behavior."
+  limitation "A `Key` authenticates nothing."
+}
