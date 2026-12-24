@@ -19,7 +19,8 @@ pub enum MteError {
     NativeUnavailable,
     #[error("native MTE range must be 16-byte aligned and granule sized")]
     MisalignedRange,
-    #[error("failed to enable native MTE enforcement: {0}")]
+    /// The error number of the system; `EINVAL` is what a kernel without MTE answers.
+    #[error("failed to enable native MTE enforcement: OS error {0}")]
     Enforcement(i32),
 }
 
@@ -43,6 +44,9 @@ impl MteTag {
 ///
 /// Retagging advances a generation as well as changing the four-bit tag so a
 /// stale model handle cannot become valid again after tag wraparound.
+///
+/// Every allocation starts at generation 1. If memory is freed and given out again at the same
+/// address, a handle to the first allocation passes the second one's check when the tags agree.
 #[derive(Debug)]
 pub struct MteAllocation<T, const LOW_BITS: usize> {
     tagged: TaggedNonNull<T, LOW_BITS>,
@@ -160,8 +164,8 @@ pub const fn native_mte_compiled() -> bool {
 /// Insert a random architectural MTE tag into a pointer.
 ///
 /// # Safety
-/// The caller must use this only on a Linux/AArch64 MTE-enabled mapping and
-/// must obey the platform's tagged-address and Rust aliasing requirements.
+/// The processor must have MTE. The caller must use this only on a Linux/AArch64 MTE-enabled
+/// mapping and must obey the platform's tagged-address and Rust aliasing requirements.
 pub unsafe fn insert_random_tag<T>(ptr: *mut T, exclude_mask: u16) -> Result<*mut T, MteError> {
     if !native_mte_compiled() {
         return Err(MteError::NativeUnavailable);
@@ -172,8 +176,8 @@ pub unsafe fn insert_random_tag<T>(ptr: *mut T, exclude_mask: u16) -> Result<*mu
 /// Store the pointer's allocation tag into one MTE granule.
 ///
 /// # Safety
-/// `tagged_ptr` must designate a writable MTE-enabled 16-byte granule and the
-/// process must have enabled tagged-address/MTE handling.
+/// The processor must have MTE. `tagged_ptr` must designate a writable MTE-enabled 16-byte
+/// granule and the process must have enabled tagged-address/MTE handling.
 pub unsafe fn set_mem_tag(tagged_ptr: *mut u8) -> Result<(), MteError> {
     if !native_mte_compiled() {
         return Err(MteError::NativeUnavailable);
@@ -190,7 +194,8 @@ pub unsafe fn set_mem_tag(tagged_ptr: *mut u8) -> Result<(), MteError> {
 /// Tag a granule-aligned MTE region one granule at a time.
 ///
 /// # Safety
-/// The entire range must be a writable MTE-enabled mapping owned by the caller.
+/// The processor must have MTE. The entire range must be a writable MTE-enabled mapping owned by
+/// the caller.
 pub unsafe fn tag_range(tagged_ptr: *mut u8, size: usize) -> Result<(), MteError> {
     validate_native_range(tagged_ptr, size)?;
     if !native_mte_compiled() {
@@ -205,7 +210,8 @@ pub unsafe fn tag_range(tagged_ptr: *mut u8, size: usize) -> Result<(), MteError
 /// Tag a granule-aligned MTE region using paired stores when possible.
 ///
 /// # Safety
-/// The entire range must be a writable MTE-enabled mapping owned by the caller.
+/// The processor must have MTE. The entire range must be a writable MTE-enabled mapping owned by
+/// the caller.
 pub unsafe fn tag_range_fast(tagged_ptr: *mut u8, size: usize) -> Result<(), MteError> {
     validate_native_range(tagged_ptr, size)?;
     if !native_mte_compiled() {
@@ -225,13 +231,15 @@ fn validate_native_range(ptr: *mut u8, size: usize) -> Result<(), MteError> {
     }
 }
 
-/// Enable synchronous Linux MTE checking for the current process.
+/// Enable synchronous Linux MTE checking for the calling thread, and for the threads it starts
+/// afterwards. Threads that run already keep their setting.
 ///
 /// This does not create `PROT_MTE` mappings and does not prove runtime CPU
 /// support. It is only the process-control step of a native MTE experiment.
 ///
 /// # Safety
-/// Enabling tagged-address checking changes process-wide pointer fault behavior.
+/// From then on, an access of this thread through a pointer whose tag is not that of the memory
+/// ends the process.
 pub unsafe fn enable_mte_enforcement_sync() -> Result<(), MteError> {
     if !native_mte_compiled() {
         return Err(MteError::NativeUnavailable);
@@ -240,6 +248,7 @@ pub unsafe fn enable_mte_enforcement_sync() -> Result<(), MteError> {
 }
 
 #[cfg(all(target_os = "linux", target_arch = "aarch64", feature = "aarch64-mte"))]
+#[target_feature(enable = "mte")]
 unsafe fn native_insert_random_tag<T>(ptr: *mut T, exclude_mask: u16) -> Result<*mut T, MteError> {
     let tagged_ptr: usize;
     // SAFETY: caller satisfies the native MTE preconditions documented above.
@@ -264,6 +273,7 @@ unsafe fn native_insert_random_tag<T>(
 }
 
 #[cfg(all(target_os = "linux", target_arch = "aarch64", feature = "aarch64-mte"))]
+#[target_feature(enable = "mte")]
 unsafe fn native_set_mem_tag(tagged_ptr: *mut u8) {
     // SAFETY: caller guarantees an aligned writable MTE-enabled granule.
     unsafe {
@@ -275,6 +285,7 @@ unsafe fn native_set_mem_tag(tagged_ptr: *mut u8) {
 unsafe fn native_set_mem_tag(_tagged_ptr: *mut u8) {}
 
 #[cfg(all(target_os = "linux", target_arch = "aarch64", feature = "aarch64-mte"))]
+#[target_feature(enable = "mte")]
 unsafe fn native_tag_range(mut ptr: *mut u8, size: usize) {
     let end = unsafe { ptr.add(size) };
     while ptr < end {
@@ -290,6 +301,7 @@ unsafe fn native_tag_range(mut ptr: *mut u8, size: usize) {
 unsafe fn native_tag_range(_ptr: *mut u8, _size: usize) {}
 
 #[cfg(all(target_os = "linux", target_arch = "aarch64", feature = "aarch64-mte"))]
+#[target_feature(enable = "mte")]
 unsafe fn native_tag_range_fast(mut ptr: *mut u8, size: usize) {
     let mut remaining = size;
     while remaining >= 32 {
@@ -328,7 +340,9 @@ unsafe fn native_enable_mte_enforcement_sync() -> Result<(), MteError> {
     if rc == 0 {
         Ok(())
     } else {
-        Err(MteError::Enforcement(rc))
+        // `prctl` itself only says -1.
+        let error = std::io::Error::last_os_error();
+        Err(MteError::Enforcement(error.raw_os_error().unwrap_or(rc)))
     }
 }
 
