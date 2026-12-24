@@ -11,3 +11,7 @@ categories.workspace = true
 readme = "README.md"
 [dependencies]
 petr-core = { path = "../petr-core", version = "0.2.1" }
+
+[dev-dependencies]
+# the laws behind tests/contracts.rs; a version when it is released
+test-spec-contract = { path = "../../../test-spec/crates/test-spec-contract" }
