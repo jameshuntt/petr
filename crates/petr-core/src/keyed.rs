@@ -165,6 +165,9 @@ impl<const LOW_BITS: usize> Drop for KeyMaterial<LOW_BITS> {
 /// This type is useful for validation/check words. Hardened owning collections
 /// should still keep the original `NonNull<T>` internally and use the masked word
 /// as a capability check rather than as the sole provenance source.
+///
+/// `{:?}` prints the stored word and leaves the address out: the two together give the mask of the
+/// key.
 pub struct KeyedTaggedNonNull<T: ?Sized, const LOW_BITS: usize> {
     stored: NonZeroUsize,
     provenance: Option<NonNull<T>>,
@@ -177,12 +180,13 @@ impl<T: ?Sized, const LOW_BITS: usize> Clone for KeyedTaggedNonNull<T, LOW_BITS>
     }
 }
 
-// Without `T: Debug`: what is printed is the address and the tags, never the value.
+// Without `T: Debug`: what is printed is the stored word, never the value.
 impl<T: ?Sized, const LOW_BITS: usize> core::fmt::Debug for KeyedTaggedNonNull<T, LOW_BITS> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // The stored word and the address together give the mask of the key: only one is printed.
         f.debug_struct("KeyedTaggedNonNull")
             .field("stored", &self.stored)
-            .field("provenance", &self.provenance)
+            .field("provenance", &self.provenance.map(|_| "kept"))
             .finish()
     }
 }

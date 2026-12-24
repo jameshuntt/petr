@@ -217,6 +217,18 @@ fn debug_output_does_not_have_the_mask() {
         assert!(!text.contains(&key.mask().to_string()), "{text}");
         assert!(text.contains("mask"), "{text}");
     }
+    // A handle prints its stored word. With the address beside it the mask could be worked out.
+    let mut value = 7u64;
+    let handle = petr_core::KeyedTaggedNonNull::<u64, 2>::new(
+        core::ptr::NonNull::from(&mut value),
+        1,
+        Key::<2>::from_seed(0xD00D),
+    )
+    .unwrap();
+    let address = core::ptr::NonNull::from(&mut value).as_ptr() as usize;
+    let text = format!("{handle:?}");
+    assert!(!text.contains(&format!("{address:#x}")), "{text}");
+    assert!(!text.contains(&address.to_string()), "{text}");
 }
 
 #[test]
@@ -274,9 +286,11 @@ fn tagged_pointers_print_their_address_and_tags() {
             KeyedTaggedNonNull::<u8, 4>::new(at(0xAB00), 11, key).unwrap()
         ),
     ];
-    for text in &texts {
+    // The keyed one does not print its address: with the stored word it would give the mask.
+    for text in &texts[..2] {
         assert!(text.contains("0xab00"), "{text}");
     }
+    assert!(!texts[2].contains("0xab00"), "{}", texts[2]);
     assert!(texts[0].contains("tag: 11"), "{}", texts[0]);
     assert!(texts[1].contains("top: 7, low: 11"), "{}", texts[1]);
 }
