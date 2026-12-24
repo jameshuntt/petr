@@ -38,11 +38,21 @@
   wrong quadrants in a release build. The levels above the 32 bits of a coordinate are 0 now.
 - `petr-temporal`: with `MissedWindowPolicy::Replay` a gap of 2^64 slots or more (2^32 where `usize` has
   32 bits: 72 minutes of microseconds) passed `max_slots` and was replayed slot by slot. Slots that
-  begin more than 584 years after the start were replayed as the slot there.
+  begin more than 584 years after the start were replayed as the slot there. The gap is compared
+  whole, also with `max_slots` at `usize::MAX`.
 - `petr-execution`: `add_dependency` followed a chain by recursion, and one of some thousand handlers
   overflowed the stack, which ends the process.
 - `petr-execution`: `AdmittedPlan::run_scoped` and `pin_current` accepted a handler that was completed,
   cancelled or revoked, whose resource had gone back to the pool. It is `AuthorityTerminal` now.
+  So are `pin_current` and `run_bound_scoped` of its lease. `HandlerLease::run_scoped` returns a
+  report and cannot refuse: `AdmittedPlan::active_lease` and `HandlerLease::is_active` are new.
+- `petr-execution`: `AdmittedPlan` says what its destructor gives back, and that a plan that is never
+  dropped gives nothing back.
+- `petr-collections`: `PagedKeyedArena::insert` stopped for good at the first new slot that is not
+  aligned for the low bits, although the slots after it were. It passes over such a slot when one of
+  the next `PAGE_SIZE` new slots takes the value.
+- `petr-hw`: the MTE loops step through a tagged address with `wrapping_add`. `add` promises a
+  place inside an allocation, and an address with a tag in it is none (Miri).
 - `petr-core`: `KeyedTaggedNonNull::reveal` with a wrong key gave a pointer to a wrong address where it
   knew the right one. It is `TagError::KeyRevealFailed` now, which nothing returned before.
 - `petr-core`: `Key::mask_addr` accepted address zero and made a word that cannot be revealed.
