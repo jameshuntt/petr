@@ -45,6 +45,8 @@
 - `petr-core`: `{:?}` of `Key`, `KeyMaterial` and everything that has a key printed the mask. That of
   `KeyedTaggedNonNull`, and so of `KeyedTaggedVec`, printed the masked word and the address, which
   together give the mask.
+- `petr-resource`: `{:?}` of a `ResourceHandle` and of a `ResourceManager` printed the check word beside
+  everything that it is made of, which gives the mask of the key. The word is left out now.
 
 ### Added
 

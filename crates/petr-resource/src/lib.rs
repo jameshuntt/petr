@@ -431,7 +431,10 @@ use petr_core::{Key, TagError};
 ///
 /// It is a plain value: copies all stand for the one allocation, and the first of them to be
 /// released ends it for the others. Dropping it does nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// `{:?}` leaves the check word out: with the other fields it gives the key of the manager.
+/// [`check_word`](Self::check_word) gives it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ResourceHandle<const LOW_BITS: usize = 4> {
     pool_id: u16,
     index: u32,
@@ -441,6 +444,20 @@ pub struct ResourceHandle<const LOW_BITS: usize = 4> {
     chunks: u32,
     check: NonZeroUsize,
     _marker: PhantomData<[(); LOW_BITS]>,
+}
+
+impl<const LOW_BITS: usize> core::fmt::Debug for ResourceHandle<LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ResourceHandle")
+            .field("pool_id", &self.pool_id)
+            .field("index", &self.index)
+            .field("generation", &self.generation)
+            .field("serial", &self.serial)
+            .field("selector", &self.selector)
+            .field("chunks", &self.chunks)
+            .field("check", &format_args!("<hidden>"))
+            .finish()
+    }
 }
 
 impl<const LOW_BITS: usize> ResourceHandle<LOW_BITS> {
@@ -476,7 +493,7 @@ impl<const LOW_BITS: usize> ResourceHandle<LOW_BITS> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct ResourceAllocation<const LOW_BITS: usize> {
     kind: ResourceKind,
     class: ChunkClass,
@@ -486,6 +503,22 @@ struct ResourceAllocation<const LOW_BITS: usize> {
     selector: SelectorWord,
     check: NonZeroUsize,
     committed: bool,
+}
+
+// Printed with the manager. The check word is left out, as in `ResourceHandle`.
+impl<const LOW_BITS: usize> core::fmt::Debug for ResourceAllocation<LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ResourceAllocation")
+            .field("kind", &self.kind)
+            .field("class", &self.class)
+            .field("effect", &self.effect)
+            .field("chunks", &self.chunks)
+            .field("serial", &self.serial)
+            .field("selector", &self.selector)
+            .field("check", &format_args!("<hidden>"))
+            .field("committed", &self.committed)
+            .finish()
+    }
 }
 
 /// A generation-checked, chunk-oriented resource manager.
@@ -790,6 +823,28 @@ mod tests {
         assert_eq!(m.pool().ram_chunks, 0);
         m.release(later).unwrap();
         assert_eq!(m.pool().ram_chunks, 2);
+    }
+
+    /// Every other input of the check word is printed, so the word would give the mask.
+    #[test]
+    fn debug_output_does_not_give_the_key_away() {
+        let mut m = manager();
+        let handle = m.allocate(RAM, 2).unwrap();
+        let address = m.pseudo_addr(0, handle.generation(), handle.selector(), handle.chunks());
+        for text in [format!("{handle:?}"), format!("{m:?}"), format!("{m:#x?}")] {
+            for number in text.split(|c: char| !c.is_ascii_alphanumeric()) {
+                let parsed = match number.strip_prefix("0x") {
+                    Some(hex) => usize::from_str_radix(hex, 16),
+                    None => number.parse(),
+                };
+                if let Ok(word) = parsed {
+                    let clean = word & petr_core::LowTagLayout::<4>::CLEAN_MASK;
+                    assert_ne!(clean ^ address, m.key.mask(), "{text}");
+                    assert_ne!(clean, m.key.mask(), "{text}");
+                }
+            }
+            assert!(text.contains("check: <hidden>"), "{text}");
+        }
     }
 
     #[test]
