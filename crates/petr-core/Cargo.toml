@@ -19,7 +19,6 @@ liaise = { workspace = true, optional = true }
 [dev-dependencies]
 proptest = "1"
 # the laws behind tests/contracts.rs; a version when it is released
-test-spec-contract = { path = "../../../test-spec/crates/test-spec-contract" }
 
 [features]
 default = []
