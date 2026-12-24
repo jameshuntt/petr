@@ -9,14 +9,25 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme = "../../README.md"
+[features]
+default = []
+# Diagnostic codes for the errors.
+liaise = ["dep:liaise"]
+
 [dependencies]
 petr-core = { path = "../petr-core", version = "0.2.1" }
 thiserror = { workspace = true }
 serde = { workspace = true }
 toml = { workspace = true }
+liaise = { workspace = true, optional = true }
+
 [dev-dependencies]
 criterion = "0.5"
 
 [[bench]]
 name = "dispatch_bench"
 harness = false
+
+[[test]]
+name = "diagnostics"
+required-features = ["liaise"]

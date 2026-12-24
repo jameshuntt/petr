@@ -13,13 +13,20 @@ readme = "../../README.md"
 [dependencies]
 petr-core = { path = "../petr-core", version = "0.2.1" }
 petr-dispatch = { path = "../petr-dispatch", version = "0.2.1" }
+liaise = { workspace = true, optional = true }
 
 thiserror = { workspace = true }
 serde = { workspace = true, optional = true }
 
 [features]
 default = []
+# Diagnostic codes for the errors.
+liaise = ["dep:liaise"]
 serde = ["dep:serde"]
 
 [dev-dependencies]
 proptest = "1"
+
+[[test]]
+name = "diagnostics"
+required-features = ["liaise"]

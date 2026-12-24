@@ -16,6 +16,8 @@
 //!   index and generation.
 //! * Forged handles. The check word is not a cryptographic authentication.
 
+#[cfg(feature = "liaise")]
+mod diagnostics;
 pub mod dispatch_vec;
 pub mod encoded_handle;
 pub mod engine;

@@ -14,11 +14,18 @@ readme = "../../README.md"
 petr-protection = { path = "../petr-protection", version = "0.2.1" }
 petr-core = { path = "../petr-core", version = "0.2.1" }
 thiserror = { workspace = true }
+liaise = { workspace = true, optional = true }
 
 [features]
 default = []
+# Diagnostic codes for the errors.
+liaise = ["dep:liaise"]
 aarch64-pac = []
 aarch64-mte = []
 
 [package.metadata.docs.rs]
 all-features = true
+
+[[test]]
+name = "diagnostics"
+required-features = ["liaise"]

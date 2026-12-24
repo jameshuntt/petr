@@ -12,11 +12,18 @@ readme = "../../README.md"
 
 [features]
 default = []
+# Diagnostic codes for the errors.
+liaise = ["dep:liaise"]
 core-affinity = ["dep:core_affinity"]
 
 [dependencies]
 thiserror = { workspace = true }
 core_affinity = { version = "0.8", optional = true }
+liaise = { workspace = true, optional = true }
 
 [package.metadata.docs.rs]
 all-features = true
+
+[[test]]
+name = "diagnostics"
+required-features = ["liaise"]

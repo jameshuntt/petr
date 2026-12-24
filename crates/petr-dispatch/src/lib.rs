@@ -5,6 +5,8 @@ pub mod builtins;
 pub mod chain;
 pub mod config;
 pub mod dense;
+#[cfg(feature = "liaise")]
+mod diagnostics;
 pub mod error;
 pub mod shuffle;
 pub mod table;

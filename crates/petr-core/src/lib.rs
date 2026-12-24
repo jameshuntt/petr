@@ -6,6 +6,8 @@
 //! while the pointer is stored as a word. Always clean the pointer before deref.
 
 pub mod atomic_word;
+#[cfg(feature = "liaise")]
+mod diagnostics;
 pub mod error;
 pub mod header;
 pub mod immediate;

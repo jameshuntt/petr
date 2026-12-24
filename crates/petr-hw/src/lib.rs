@@ -20,6 +20,8 @@
 
 pub mod capability;
 pub mod compatibility;
+#[cfg(feature = "liaise")]
+mod diagnostics;
 pub mod mte;
 pub mod pac;
 

@@ -6,6 +6,9 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(feature = "liaise")]
+mod diagnostics;
+
 use petr_core::{LowTagLayout, SplitTaggedNonNull, TagError};
 use std::num::{NonZeroU8, NonZeroU64, NonZeroUsize};
 use std::ptr::NonNull;

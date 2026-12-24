@@ -5,6 +5,9 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(feature = "liaise")]
+mod diagnostics;
+
 use thiserror::Error;
 
 /// The number that the system gives a logical CPU.

@@ -36,6 +36,9 @@
 //!   [`ResourceManager::new_randomized`].
 //! * Dropping a handle releases nothing.
 
+#[cfg(feature = "liaise")]
+mod diagnostics;
+
 use petr_core::{PortHint, SelectorWord};
 use thiserror::Error;
 

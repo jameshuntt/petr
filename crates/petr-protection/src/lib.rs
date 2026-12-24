@@ -6,6 +6,9 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(feature = "liaise")]
+mod diagnostics;
+
 use thiserror::Error;
 
 /// Protection semantics requested by a handler or allocation.
