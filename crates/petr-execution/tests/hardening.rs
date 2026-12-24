@@ -473,3 +473,35 @@ fn a_long_chain_of_dependencies_does_not_overflow_the_stack() {
         .join()
         .unwrap();
 }
+
+#[test]
+fn a_finished_handler_is_not_run_again_by_the_plan() {
+    use petr_execution::ExecutionAuthorityStatus::{Cancelled, Completed, Revoked};
+    for terminal in [Completed, Cancelled, Revoked] {
+        let mut plan = ExecutionPlan::new(CpuSet::from_count(1).unwrap());
+        let need = Some(ram(2));
+        plan.insert(handler(1, "one", always(), Placement::Any, Obligation::Required, need))
+            .unwrap();
+        let mut resources: ResourceManager =
+            ResourceManager::with_key(1, ResourcePool::new(2, 0), Key::from_seed(1));
+        let mut admitted = plan.admit(&mut resources, Tick(0)).unwrap();
+        let mut env = ();
+        admitted.run_scoped(1, &mut env, |_| {}).unwrap();
+        match terminal {
+            Completed => admitted.complete_handler(1),
+            Cancelled => admitted.cancel_handler(1),
+            _ => admitted.revoke_handler(1),
+        }
+        .unwrap();
+        let mut built = false;
+        let refused = admitted.run_scoped(1, &mut env, |_| built = true).map(drop);
+        assert!(!built);
+        for result in [refused, admitted.pin_current(1)] {
+            assert!(
+                matches!(result, Err(ExecutionError::AuthorityTerminal { handler_id: 1, status }) if status == terminal),
+                "{result:?}"
+            );
+        }
+        assert_eq!(admitted.lease(1).unwrap().authority().status(), terminal);
+    }
+}

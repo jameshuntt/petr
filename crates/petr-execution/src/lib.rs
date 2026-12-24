@@ -902,6 +902,9 @@ impl<'a, const LOW_BITS: usize> AdmittedPlan<'a, LOW_BITS> {
     }
 
     /// Borrow a lifetime-bound controller for one admitted handler.
+    ///
+    /// A handler that has finished has one too, to look at. Its authority says so; its `run_scoped`
+    /// does not ask, that of the plan does.
     pub fn lease(&self, id: u32) -> Result<HandlerLease<'_, LOW_BITS>, ExecutionError> {
         let handler = self.handler(id).ok_or(ExecutionError::UnknownHandler(id))?;
         let state = self
@@ -997,17 +1000,34 @@ impl<'a, const LOW_BITS: usize> AdmittedPlan<'a, LOW_BITS> {
         Ok(())
     }
 
-    pub fn pin_current(&self, id: u32) -> Result<(), ExecutionError> {
-        self.lease(id)?.pin_current()
+    /// The lease of a handler that has not finished, or [`ExecutionError::AuthorityTerminal`].
+    fn active_lease(&self, id: u32) -> Result<HandlerLease<'_, LOW_BITS>, ExecutionError> {
+        let lease = self.lease(id)?;
+        match lease.authority.status() {
+            ExecutionAuthorityStatus::Active => Ok(lease),
+            status => Err(ExecutionError::AuthorityTerminal {
+                handler_id: id,
+                status,
+            }),
+        }
     }
 
+    /// Pin the calling thread to the CPU of a handler. One that was completed, cancelled or revoked
+    /// is [`ExecutionError::AuthorityTerminal`].
+    pub fn pin_current(&self, id: u32) -> Result<(), ExecutionError> {
+        self.active_lease(id)?.pin_current()
+    }
+
+    /// Run a scope for a handler. One that was completed, cancelled or revoked has given its
+    /// resource back: it is [`ExecutionError::AuthorityTerminal`] and `build` is not called.
     pub fn run_scoped<'env, R>(
         &self,
         id: u32,
         env: &'env mut R,
         build: impl FnOnce(&mut scope::Scope<'env, R>),
     ) -> Result<scope::RunReport, ExecutionError> {
-        self.lease(id).map(|lease| lease.run_scoped(env, build))
+        self.active_lease(id)
+            .map(|lease| lease.run_scoped(env, build))
     }
 }
 
