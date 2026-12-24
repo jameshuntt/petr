@@ -16,6 +16,9 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-collections`: `PagedKeyedArena::reserve_entries` panicked, or allocated without end, for more
   entries than there can be. It is `CapacityExceeded` now.
 - `petr-collections`: `ArenaEngine::decode_handle` accepted some damaged `prophecy` bytes.
+- `petr-collections`: `PagedKeyedArena::insert` stopped for good at the first new slot that is not
+  aligned for the low bits, although the slots after it were. It passes over such a slot when one of
+  the next `PAGE_SIZE` new slots takes the value.
 - `petr-core`: `KeyedTaggedNonNull::reveal` with a wrong key gave a pointer to a wrong address where it
   knew the right one. It is `TagError::KeyRevealFailed` now, which nothing returned before.
 - `petr-core`: `Key::mask_addr` accepted address zero and made a word that cannot be revealed.

@@ -539,14 +539,10 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
         Ok(())
     }
 
-    /// The slot for the next entry: the last one in `free`, or the next one that was not issued.
-    /// It has a generation left, and its page is there and is not retired.
-    fn vacant_slot(&mut self) -> KeyedArenaResult<usize> {
-        // Only slots that can be used again are put there, and a reset empties it.
-        if let Some(index) = self.free.last() {
-            return Ok(*index);
-        }
-        let mut index = self.next_slot;
+    /// The next slot from `from` on that was not issued and can be: it has a generation left,
+    /// and its page is there and is not retired.
+    fn fresh_slot(&mut self, from: usize) -> KeyedArenaResult<usize> {
+        let mut index = from;
         loop {
             if index > u32::MAX as usize {
                 return Err(KeyedArenaError::CapacityExceeded);
@@ -566,6 +562,13 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     }
 
     /// Insert a value and return an opaque paged-arena handle.
+    ///
+    /// The slot is the last one that was given back, or else the next one that was never used.
+    /// A value with less alignment than the low bits need fits some slots of a page and not
+    /// others. A new slot that does not fit is passed over for good, as long as one of the next
+    /// `PAGE_SIZE` new slots does; if none does, the result is
+    /// [`Misaligned`](petr_core::TagError::Misaligned) for the first of them and nothing is
+    /// passed over.
     pub fn insert(
         &mut self,
         value: T,
@@ -575,68 +578,71 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     ) -> KeyedArenaResult<PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>> {
         LowTagLayout::<LOW_BITS>::validate_tag(tag)?;
 
-        let index = self.vacant_slot()?;
-        let page_index = index / PAGE_SIZE;
-        let slot_index = index % PAGE_SIZE;
-        // Handed out below, once nothing can fail.
-        let generation = self
-            .generations
-            .next(index)
-            .ok_or(KeyedArenaError::CapacityExceeded)?;
-        let placeholder = NonZeroUsize::new(1).expect("one is nonzero");
-
+        // Only slots that can be used again are put into `free`, and a reset empties it.
+        let given_back = self.free.last().copied();
         let key = self.key;
-        let handle_result = {
+        let placeholder = NonZeroUsize::new(1).expect("one is nonzero");
+        let mut value = value;
+        let mut from = self.next_slot;
+        let mut first_refusal = None;
+        let mut refusals = 0usize;
+        loop {
+            let index = match given_back {
+                Some(index) => index,
+                None => self.fresh_slot(from)?,
+            };
+            let page_index = index / PAGE_SIZE;
+            let slot_index = index % PAGE_SIZE;
+            // Handed out below, once nothing can fail.
+            let generation = self
+                .generations
+                .next(index)
+                .ok_or(KeyedArenaError::CapacityExceeded)?;
+
             let page = self
                 .pages
                 .get_mut(page_index)
                 .expect("reserved page exists");
             debug_assert!(page.slots[slot_index].is_none());
-            page.slots[slot_index] = Some(PagedArenaEntry {
+            let entry = page.slots[slot_index].insert(PagedArenaEntry {
                 value,
                 generation,
                 check: placeholder,
                 selector,
                 prophecy,
             });
-
-            let check_result = {
-                let entry = page.slots[slot_index]
-                    .as_ref()
-                    .expect("inserted entry exists");
-                let address = &entry.value as *const T as usize;
-                key.mask_addr(address, tag)
-            };
-
-            match check_result {
+            let address = &entry.value as *const T as usize;
+            match key.mask_addr(address, tag) {
                 Ok(check) => {
-                    let handle = {
-                        let entry = page.slots[slot_index]
-                            .as_mut()
-                            .expect("inserted entry exists");
-                        entry.check = check;
-                        entry.handle(index)
-                    };
+                    entry.check = check;
+                    let handle = entry.handle(index);
                     page.live += 1;
-                    Ok(handle)
+                    self.generations.issue(index);
+                    if self.free.pop().is_none() {
+                        self.next_slot = index + 1;
+                    }
+                    self.live += 1;
+                    return Ok(handle);
                 }
                 Err(error) => {
-                    page.slots[slot_index] = None;
-                    Err(error)
+                    let entry = page.slots[slot_index]
+                        .take()
+                        .expect("inserted entry exists");
+                    refusals += 1;
+                    // Only the place of a new slot can be wrong for the low bits, and then
+                    // another new slot may do. The places repeat from page to page.
+                    let another_may_do = given_back.is_none()
+                        && matches!(error, petr_core::TagError::Misaligned { .. })
+                        && refusals < PAGE_SIZE;
+                    let first = first_refusal.get_or_insert(error).clone();
+                    if !another_may_do {
+                        // The value is dropped here, after the slot was emptied.
+                        return Err(KeyedArenaError::Tag(first));
+                    }
+                    value = entry.value;
+                    from = index + 1;
                 }
             }
-        };
-
-        match handle_result {
-            Ok(handle) => {
-                self.generations.issue(index);
-                if self.free.pop().is_none() {
-                    self.next_slot = index + 1;
-                }
-                self.live += 1;
-                Ok(handle)
-            }
-            Err(error) => Err(KeyedArenaError::Tag(error)),
         }
     }
 
