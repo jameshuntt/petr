@@ -339,6 +339,8 @@ unsafe fn native_enable_mte_enforcement_sync() -> Result<(), MteError> {
     const PR_MTE_TAG_SHIFT: usize = 3;
     const PR_MTE_TAG_MASK: usize = 0xfffe << PR_MTE_TAG_SHIFT;
 
+    // `prctl` is variadic in C and declared here with fixed arguments. On Linux for AArch64, the
+    // only target this is compiled for, both kinds of integer arguments go into the same registers.
     unsafe extern "C" {
         fn prctl(option: i32, arg2: usize, arg3: usize, arg4: usize, arg5: usize) -> i32;
     }

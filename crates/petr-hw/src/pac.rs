@@ -131,6 +131,9 @@ fn software_signature(
 ///
 /// To authenticate, the clean address is signed again and the two are compared. The AUTIA
 /// instruction is not used: on processors with FEAT_FPAC it ends the process when it fails.
+///
+/// The instruction works on 64 bits, so this is for targets with 64-bit pointers. With 32-bit
+/// pointers (ILP32 Linux, arm64_32) a signature need not repeat, and a good token can be refused.
 pub struct NativePacToken<T, const LOW_BITS: usize> {
     tagged: TaggedNonNull<T, LOW_BITS>,
     signed_addr: usize,
