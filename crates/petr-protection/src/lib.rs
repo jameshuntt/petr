@@ -45,6 +45,17 @@ impl ProtectionRequirement {
     }
 }
 
+impl core::fmt::Display for ProtectionRequirement {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::None => "none",
+            Self::Authentication => "authentication",
+            Self::MemoryTagging => "memory tagging",
+            Self::AuthenticationAndMemoryTagging => "authentication and memory tagging",
+        })
+    }
+}
+
 /// Capabilities supplied by a concrete protection backend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ProtectionCapabilities {
@@ -95,12 +106,23 @@ impl ProtectionCapabilities {
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum ProtectionError {
     #[error(
-        "protection requirement {requirement:?} is not supported by capabilities {capabilities:?}"
+        "the protection needed ({requirement}) is not supported: the backend has {}",
+        supplied(*capabilities)
     )]
     Unsupported {
         requirement: ProtectionRequirement,
         capabilities: ProtectionCapabilities,
     },
+}
+
+/// What `capabilities` holds, in words.
+fn supplied(capabilities: ProtectionCapabilities) -> &'static str {
+    match (capabilities.authentication, capabilities.memory_tagging) {
+        (false, false) => "neither authentication nor memory tagging",
+        (true, false) => "authentication only",
+        (false, true) => "memory tagging only",
+        (true, true) => "authentication and memory tagging",
+    }
 }
 
 pub fn require(

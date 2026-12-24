@@ -725,6 +725,7 @@ version = "0.2.1"
 dependencies = [
  "core_affinity",
  "liaise",
+ "test-spec-contract",
  "thiserror",
 ]
 
@@ -748,6 +749,7 @@ dependencies = [
  "liaise",
  "proptest",
  "serde",
+ "test-spec-contract",
  "thiserror",
  "zeroize",
 ]
@@ -760,6 +762,7 @@ dependencies = [
  "liaise",
  "petr-core",
  "serde",
+ "test-spec-contract",
  "thiserror",
  "toml",
 ]
@@ -802,6 +805,7 @@ dependencies = [
  "liaise",
  "petr-core",
  "petr-protection",
+ "test-spec-contract",
  "thiserror",
 ]
 
@@ -817,6 +821,7 @@ name = "petr-protection"
 version = "0.2.1"
 dependencies = [
  "liaise",
+ "test-spec-contract",
  "thiserror",
 ]
 
@@ -844,6 +849,7 @@ name = "petr-spatial"
 version = "0.2.1"
 dependencies = [
  "petr-core",
+ "test-spec-contract",
 ]
 
 [[package]]
@@ -852,6 +858,7 @@ version = "0.2.1"
 dependencies = [
  "liaise",
  "petr-core",
+ "test-spec-contract",
  "thiserror",
 ]
 
@@ -1286,6 +1293,10 @@ dependencies = [
  "rustix",
  "windows-sys",
 ]
+
+[[package]]
+name = "test-spec-contract"
+version = "0.1.0"
 
 [[package]]
 name = "thiserror"

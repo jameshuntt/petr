@@ -30,8 +30,7 @@ let refused = require(
 .unwrap_err();
 assert_eq!(
     refused.to_string(),
-    "protection requirement MemoryTagging is not supported by capabilities \
-     ProtectionCapabilities { authentication: true, memory_tagging: false }",
+    "the protection needed (memory tagging) is not supported: the backend has authentication only",
 );
 ```
 
