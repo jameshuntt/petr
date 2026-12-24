@@ -16,6 +16,8 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-collections`: `PagedKeyedArena::reserve_entries` panicked, or allocated without end, for more
   entries than there can be. It is `CapacityExceeded` now.
 - `petr-collections`: `ArenaEngine::decode_handle` accepted some damaged `prophecy` bytes.
+- `petr-core`: `KeyedTaggedNonNull::reveal` with a wrong key gave a pointer to a wrong address where it
+  knew the right one. It is `TagError::KeyRevealFailed` now, which nothing returned before.
 
 ## 0.1.1 (2026-12-23)
 
