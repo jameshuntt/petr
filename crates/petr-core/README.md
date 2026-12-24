@@ -63,7 +63,8 @@ an allocator that happens to align better: write `#[repr(align(..))]`.
   not. `checked_word` tells.
 - A `Key` hides an address from a casual look. It authenticates nothing, and whoever has a word
   and its address has the key.
-- The crate needs `std`, for the entropy fallback of `Key::random`.
+- The crate needs `std`, for the entropy fallback of `Key::random`. For `wasm32-unknown-unknown` the
+  application has to turn on the feature `js` of `getrandom` 0.2.
 
 ## Features
 

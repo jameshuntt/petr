@@ -72,6 +72,8 @@ An error changes nothing, and the arena can be used on.
 
 - Tag bits need alignment: for `LOW_BITS = 4` the type has to be `#[repr(align(16))]` or more, or
   insertion fails with `Misaligned`, for some values and not for others.
+- A new page of a `PagedKeyedArena` is built on the stack first. With pages of 2 MiB, a thread with the
+  usual stack overflows.
 - The check word is no authentication. Two arenas with the same key can accept each other's handles
   if the memory of the one went to the other.
 - Setting a tag, selector or prophecy ends the old handle until the old value is set again.

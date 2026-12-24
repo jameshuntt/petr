@@ -246,6 +246,8 @@ impl<T, const PAGE_SIZE: usize> ArenaPage<T, PAGE_SIZE> {
 ///
 /// Compared with [`crate::KeyedArena`], this form amortizes allocation cost over
 /// `PAGE_SIZE` entries and improves locality for record-oriented runtimes.
+/// A new page is built on the stack of the calling thread and then moved to its
+/// box, so keep it well below what a thread has: 2 MiB unless told otherwise.
 ///
 /// No pair of slot index and generation is issued twice in the life of an arena, `clear` and
 /// `reset_retain_pages` included, and no pair of page index and page generation. The first
