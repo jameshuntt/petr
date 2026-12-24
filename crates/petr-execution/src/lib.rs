@@ -668,6 +668,12 @@ impl ExecutionPlan {
         Ok(out)
     }
 
+    /// Admit what can run at `tick`: CPUs are given out first, then resources, to required work
+    /// before opportunistic work.
+    ///
+    /// If required work gets no CPU or not enough resources, that is an error and nothing is taken.
+    /// Opportunistic work is left out then. Its CPU is not given to another handler in the same
+    /// admission, so work that asks for more than the pool ever has can keep others waiting.
     pub fn admit<'a, const LOW_BITS: usize>(
         &self,
         resources: &'a mut ResourceManager<LOW_BITS>,
