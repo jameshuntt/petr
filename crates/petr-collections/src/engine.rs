@@ -130,6 +130,9 @@ impl<T, const LOW_BITS: usize> ArenaEngine<T, LOW_BITS> {
     }
 
     /// Decode and validate a session-local handle.
+    ///
+    /// Any field that is not as [`encode_handle`](Self::encode_handle) made it is refused,
+    /// except `tag`, which is a copy for logs.
     pub fn decode_handle(
         &self,
         encoded: EncodedArenaHandle,
@@ -141,6 +144,12 @@ impl<T, const LOW_BITS: usize> ArenaEngine<T, LOW_BITS> {
                     index: encoded.index,
                 })?;
         self.arena.validate_handle(handle)?;
+        // Several bytes are read as the same bits; only one of them was issued.
+        if handle.prophecy().pack() != encoded.prophecy {
+            return Err(crate::KeyedArenaError::ProphecyMismatch {
+                index: encoded.index,
+            });
+        }
         Ok(handle)
     }
 }
