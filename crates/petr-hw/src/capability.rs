@@ -8,6 +8,8 @@ use crate::{native_mte_compiled, native_pac_compiled};
 /// hardware is intentionally conservative: capability discovery only reports
 /// mechanisms that were compiled for this target. It is not a runtime CPU/OS
 /// probe and it does not imply that an arbitrary heap mapping is MTE-backed.
+/// Ask [`native_pac_active`](crate::native_pac_active) whether pointer authentication works in
+/// this process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProtectionBackend {
     SoftwareModel,

@@ -5,8 +5,11 @@ use thiserror::Error;
 
 #[derive(Debug, Error, Clone, Copy, PartialEq, Eq)]
 pub enum PacError {
-    #[error("native PAC was not compiled for this target")]
+    /// The feature or the target is another one, or the system leaves pointer authentication
+    /// off for this process. See [`native_pac_active`].
+    #[error("native PAC is not available: not compiled in, or switched off by the system")]
     NativeUnavailable,
+    /// The modifier, the tag or the key is not the one the pointer was signed with.
     #[error("pointer authentication failed")]
     AuthenticationFailed,
 }
@@ -23,6 +26,10 @@ impl PacModifier {
 
     /// Deterministically bind domain/generation/phase style metadata into one
     /// modifier. This is a mixer, not a cryptographic KDF.
+    ///
+    /// The three are combined by rotation and XOR first, so they are told apart only while
+    /// `domain` and `generation` stay below 2^21 and `phase` below 2^21: generation 1 of domain 0
+    /// gives the same modifier as generation 0 of domain 2^21.
     pub fn from_components(domain: u64, generation: u64, phase: u64) -> Self {
         let x = mix64(domain ^ generation.rotate_left(21) ^ phase.rotate_left(43));
         Self(x)
@@ -113,6 +120,9 @@ fn software_signature(
 /// Opaque native PAC token. Even when PAC is enabled, PETR retains the clean
 /// pointer for provenance and treats the signed address as a check token rather
 /// than a dereferenceable Rust pointer.
+///
+/// To authenticate, the clean address is signed again and the two are compared. The AUTIA
+/// instruction is not used: on processors with FEAT_FPAC it ends the process when it fails.
 #[derive(Debug)]
 pub struct NativePacToken<T, const LOW_BITS: usize> {
     tagged: TaggedNonNull<T, LOW_BITS>,
@@ -127,28 +137,30 @@ impl<T, const LOW_BITS: usize> Clone for NativePacToken<T, LOW_BITS> {
 }
 
 impl<T, const LOW_BITS: usize> NativePacToken<T, LOW_BITS> {
+    /// Sign the clean address. [`PacError::NativeUnavailable`] unless [`native_pac_active`].
     pub fn sign(
         tagged: TaggedNonNull<T, LOW_BITS>,
         modifier: PacModifier,
     ) -> Result<Self, PacError> {
-        if !native_pac_compiled() {
+        if !native_pac_active() {
             return Err(PacError::NativeUnavailable);
         }
         let bound = modifier.bind_low_tag(tagged.tag());
-        let signed_addr = native_sign_addr(tagged.clean_addr(), bound);
+        let signed_addr =
+            native_sign_addr(tagged.clean_addr(), bound).ok_or(PacError::NativeUnavailable)?;
         Ok(Self {
             tagged,
             signed_addr,
         })
     }
 
+    /// The clean pointer, if `modifier` is the one it was signed with. Another one passes by
+    /// chance once in as many times as the signature has values: 2^7 or more.
     pub fn authenticate(self, modifier: PacModifier) -> Result<NonNull<T>, PacError> {
-        if !native_pac_compiled() {
-            return Err(PacError::NativeUnavailable);
-        }
         let bound = modifier.bind_low_tag(self.tagged.tag());
-        let authenticated = native_auth_addr(self.signed_addr, bound);
-        if authenticated == self.tagged.clean_addr() {
+        let expected =
+            native_sign_addr(self.tagged.clean_addr(), bound).ok_or(PacError::NativeUnavailable)?;
+        if expected == self.signed_addr {
             Ok(self.tagged.clean())
         } else {
             Err(PacError::AuthenticationFailed)
@@ -164,54 +176,52 @@ impl<T, const LOW_BITS: usize> NativePacToken<T, LOW_BITS> {
 }
 
 /// Whether this binary was compiled with native AArch64 PAC support enabled.
+///
+/// That says nothing about the machine it runs on. [`native_pac_active`] does.
 pub const fn native_pac_compiled() -> bool {
     cfg!(all(target_arch = "aarch64", feature = "aarch64-pac"))
 }
 
+/// Whether native pointer authentication does something in this process.
+///
+/// The instructions can be compiled in and the processor can have them, and still they return
+/// the address as it was, because the system leaves the key off. macOS does that for ordinary
+/// programs. An address signed that way passes with every modifier. So this signs a few times
+/// and looks for a difference; [`NativePacToken::sign`] refuses to sign without one.
+pub fn native_pac_active() -> bool {
+    // A signature has 7 bits or more. One of them can be zero by chance, sixteen cannot.
+    const PROBE: usize = 0x1000;
+    (0..16).any(|context| native_sign_addr(PROBE, context).is_some_and(|signed| signed != PROBE))
+}
+
+/// `None` if this build or this processor does not have the instruction.
 #[cfg(all(target_arch = "aarch64", feature = "aarch64-pac"))]
-#[inline(always)]
-fn native_sign_addr(value: usize, context: usize) -> usize {
-    let mut ptr = value;
-    // SAFETY: PACIA transforms an integer address word. The result is retained
-    // as an opaque check token and is not dereferenced directly.
-    unsafe {
-        core::arch::asm!(
-            "pacia {ptr}, {ctx}",
-            ptr = inout(reg) ptr,
-            ctx = in(reg) context,
-            options(nostack),
-        );
+fn native_sign_addr(value: usize, context: usize) -> Option<usize> {
+    #[target_feature(enable = "paca,pacg")]
+    fn pacia(value: usize, context: usize) -> usize {
+        let mut word = value;
+        // SAFETY: PACIA changes the register it is given and touches no memory. Here it is given
+        // an integer, and the result is a check word that is never dereferenced.
+        unsafe {
+            core::arch::asm!(
+                "pacia {word}, {context}",
+                word = inout(reg) word,
+                context = in(reg) context,
+                options(pure, nomem, nostack, preserves_flags),
+            );
+        }
+        word
     }
-    ptr
+
+    let supported = std::arch::is_aarch64_feature_detected!("paca")
+        && std::arch::is_aarch64_feature_detected!("pacg");
+    // SAFETY: the processor has the features that the function is compiled for.
+    supported.then(|| unsafe { pacia(value, context) })
 }
 
 #[cfg(not(all(target_arch = "aarch64", feature = "aarch64-pac")))]
-#[inline(always)]
-fn native_sign_addr(value: usize, _context: usize) -> usize {
-    value
-}
-
-#[cfg(all(target_arch = "aarch64", feature = "aarch64-pac"))]
-#[inline(always)]
-fn native_auth_addr(value: usize, context: usize) -> usize {
-    let mut ptr = value;
-    // SAFETY: AUTIA transforms an integer address word. PETR compares the
-    // result with its retained clean pointer before returning provenance.
-    unsafe {
-        core::arch::asm!(
-            "autia {ptr}, {ctx}",
-            ptr = inout(reg) ptr,
-            ctx = in(reg) context,
-            options(nostack),
-        );
-    }
-    ptr
-}
-
-#[cfg(not(all(target_arch = "aarch64", feature = "aarch64-pac")))]
-#[inline(always)]
-fn native_auth_addr(value: usize, _context: usize) -> usize {
-    value
+fn native_sign_addr(_value: usize, _context: usize) -> Option<usize> {
+    None
 }
 
 const fn mix64(mut x: u64) -> u64 {

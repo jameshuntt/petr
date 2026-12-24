@@ -1,0 +1,160 @@
+//! The software models over small whole domains, and what the native side says about itself.
+
+use std::ptr::NonNull;
+
+use petr_core::TaggedNonNull;
+use petr_hw::{
+    MteAllocation, MteError, MteTag, NativePacToken, PacError, PacModifier, ProtectionBackend,
+    ProtectionRequirement, SoftwarePac, SoftwarePacKey, insert_random_tag, native_mte_compiled,
+    native_pac_active, native_pac_compiled, require_backend, set_mem_tag, tag_range,
+    tag_range_fast,
+};
+
+#[repr(align(16))]
+struct Aligned([u8; 64]);
+
+/// The model has 64 bits, so among these few hundred no two agree by chance.
+#[test]
+fn a_software_signature_passes_only_as_it_was_made() {
+    let mut values = [Aligned([1; 64]), Aligned([2; 64])];
+    let [a, b] = &mut values;
+    let mut all = Vec::new();
+    for value in [a, b] {
+        for tag in 0..16 {
+            let tagged = TaggedNonNull::<Aligned, 4>::from_mut(value, tag).unwrap();
+            for modifier in 0..4 {
+                for seed in 0..3 {
+                    let key = SoftwarePacKey::from_seed(seed);
+                    all.push((tagged, PacModifier::new(modifier), key));
+                }
+            }
+        }
+    }
+    let tokens: Vec<_> = all
+        .iter()
+        .map(|(t, m, k)| SoftwarePac::sign(*t, *m, *k))
+        .collect();
+    for (at, token) in tokens.iter().enumerate() {
+        for (other, (_, modifier, key)) in all.iter().enumerate() {
+            // Those that differ only in the pointer and the tag, which the token carries.
+            let same = at % 12 == other % 12;
+            let result = SoftwarePac::authenticate(*token, *modifier, *key);
+            assert_eq!(result.is_ok(), same, "{at} with {other}");
+        }
+    }
+    let mut signatures: Vec<_> = tokens.iter().map(|token| token.signature()).collect();
+    signatures.sort_unstable();
+    signatures.dedup();
+    assert_eq!(signatures.len(), all.len());
+}
+
+#[test]
+fn components_are_told_apart_below_the_width_that_is_named() {
+    let edges = [0u64, 1, 2, 3, 1 << 10, (1 << 21) - 1];
+    let mut seen = std::collections::HashSet::new();
+    for domain in edges {
+        for generation in edges {
+            for phase in edges {
+                assert!(seen.insert(PacModifier::from_components(domain, generation, phase)));
+            }
+        }
+    }
+    assert_eq!(
+        PacModifier::from_components(1 << 21, 0, 0),
+        PacModifier::from_components(0, 1, 0)
+    );
+}
+
+#[test]
+fn a_tag_is_accepted_for_its_own_allocation_only() {
+    for tag in 0..=u8::MAX {
+        assert_eq!(MteTag::new(tag).is_ok(), tag < 16);
+    }
+    let mut value = Aligned([0; 64]);
+    let tagged = TaggedNonNull::<Aligned, 4>::from_mut(&mut value, 1).unwrap();
+    for own in 0..16 {
+        let allocation = MteAllocation::new(tagged, MteTag::new(own).unwrap());
+        for claimed in 0..16 {
+            let handle = allocation
+                .issue()
+                .with_pointer_tag(MteTag::new(claimed).unwrap());
+            let expected = if own == claimed {
+                Ok(tagged.clean())
+            } else {
+                Err(MteError::TagMismatch)
+            };
+            assert_eq!(allocation.validate(handle), expected);
+        }
+    }
+}
+
+/// With the feature `aarch64-pac` this runs the instruction. On macOS the key is off and the
+/// address comes back as it was: a token made of it would pass with any modifier.
+#[test]
+fn a_native_token_tells_modifiers_apart_or_is_not_made() {
+    let mut value = Aligned([0; 64]);
+    let tagged = TaggedNonNull::<Aligned, 4>::from_mut(&mut value, 1).unwrap();
+    let modifiers: Vec<_> = (0..64).map(PacModifier::new).collect();
+    match NativePacToken::sign(tagged, modifiers[0]) {
+        Err(error) => {
+            assert_eq!(error, PacError::NativeUnavailable);
+            assert!(!native_pac_active());
+        }
+        Ok(token) => {
+            assert!(native_pac_compiled() && native_pac_active());
+            assert_eq!(token.authenticate(modifiers[0]), Ok(tagged.clean()));
+            let passed = modifiers
+                .iter()
+                .filter(|modifier| token.authenticate(**modifier).is_ok());
+            // Itself, and with 7 bits half of one other by chance.
+            assert!(passed.count() < 8);
+        }
+    }
+    if !native_pac_compiled() {
+        assert!(!native_pac_active());
+    }
+}
+
+/// None of these reaches an instruction: the range is wrong, or there is no MTE in this build.
+#[test]
+fn native_memory_tagging_refuses_before_it_touches_memory() {
+    let mut value = Aligned([7; 64]);
+    let start = value.0.as_mut_ptr();
+    let inside = NonNull::new(start.wrapping_add(8)).unwrap().as_ptr();
+    for (pointer, size) in [(inside, 16), (start, 8), (start, 17), (inside, 0)] {
+        // SAFETY: refused for the alignment before anything else, whatever was compiled.
+        unsafe {
+            assert_eq!(tag_range(pointer, size), Err(MteError::MisalignedRange));
+            assert_eq!(
+                tag_range_fast(pointer, size),
+                Err(MteError::MisalignedRange)
+            );
+        }
+    }
+    if !native_mte_compiled() {
+        // SAFETY: nothing is compiled that could be executed.
+        unsafe {
+            assert_eq!(tag_range(start, 64), Err(MteError::NativeUnavailable));
+            assert_eq!(set_mem_tag(start), Err(MteError::NativeUnavailable));
+            let tagged = insert_random_tag(start, 0);
+            assert_eq!(tagged, Err(MteError::NativeUnavailable));
+        }
+    }
+    assert_eq!(value.0, [7; 64]);
+}
+
+#[test]
+fn the_native_backend_offers_what_was_compiled_and_no_more() {
+    let native = ProtectionBackend::NativeHardware;
+    for (requirement, compiled) in [
+        (ProtectionRequirement::None, true),
+        (ProtectionRequirement::Authentication, native_pac_compiled()),
+        (ProtectionRequirement::MemoryTagging, native_mte_compiled()),
+        (
+            ProtectionRequirement::AuthenticationAndMemoryTagging,
+            native_pac_compiled() && native_mte_compiled(),
+        ),
+    ] {
+        assert_eq!(require_backend(native, requirement).is_ok(), compiled);
+    }
+}
