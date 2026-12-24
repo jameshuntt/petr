@@ -336,3 +336,50 @@ fn a_selector_word_is_registered_by_its_function_byte() {
         Ok(OpFrame::acc(3))
     );
 }
+
+/// The characters that turn the direction of text, end a line or begin a terminal sequence do not
+/// reach a message, wherever in a configuration they are.
+#[test]
+fn messages_show_strange_characters_by_their_number() {
+    let turning = ('\u{202A}'..='\u{202E}').chain('\u{2066}'..='\u{2069}');
+    let others = ['\r', '\0', '\u{1B}', '\u{85}', '\u{2028}', '\u{200F}'];
+    for c in turning.chain(others) {
+        let escape = format!("\\u{:04X}", c as u32);
+        let mut messages = vec![
+            parse_selector(&format!("a{c}b")).unwrap_err().to_string(),
+            DispatchError::UnknownOperationType(format!("a{c}b")).to_string(),
+        ];
+        for text in [
+            format!("[operations]\n\"a{escape}b\" = {{ type = \"nop\" }}"),
+            format!("[operations]\n\"1\" = {{ type = \"a{escape}b\" }}"),
+            // Not TOML: the parser repeats the line.
+            format!("[operations]\n\"1\" = {{ type = {c} }}"),
+        ] {
+            messages.push(table_from_toml(&text).unwrap_err().to_string());
+        }
+        // White space around a selector is ignored, so such a name can be a good one.
+        let same = format!(
+            "[operations]\n\"16\" = {{ type = \"nop\" }}\n\"16{escape}\" = {{ type = \"nop\" }}"
+        );
+        messages.push(table_from_toml(&same).unwrap_err().to_string());
+        for message in messages {
+            assert!(!message.contains(c), "{message:?}");
+        }
+    }
+    assert_eq!(
+        parse_selector("it's \"1\"").unwrap_err().to_string(),
+        "invalid input: bad selector `it's \"1\"`: expected 0 to 255 or 0x00 to 0xFF",
+    );
+}
+
+#[test]
+fn a_long_name_for_a_selector_that_is_there_is_cut() {
+    let long = format!("{}16", "0".repeat(LONG));
+    assert_eq!(parse_selector(&long), Ok(16));
+    let text = format!(
+        "[operations]\n\"16\" = {{ type = \"nop\" }}\n\"{long}\" = {{ type = \"nop\" }}"
+    );
+    let message = table_from_toml(&text).unwrap_err().to_string();
+    assert!(message.ends_with("are the same selector"), "{message:.200}");
+    assert!(message.len() < 200, "{} bytes", message.len());
+}

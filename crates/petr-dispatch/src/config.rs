@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 use crate::{
     DispatchError, DispatchResult, OpArg, OperationTable,
-    builtins::{digits_arg, shortened},
+    builtins::{digits_arg, printable, short_name, shortened},
     op_acc_add, op_acc_mul, op_add_prefix, op_add_suffix, op_nop, op_octal_add, op_octal_multiply,
     op_octet_add, op_octet_encode,
 };
@@ -32,7 +32,8 @@ pub struct OperationDefinition {
     pub value: Option<i64>,
 }
 
-/// Parse a selector string like `0x10` (16), `10` (ten) or `32`. Spaces around it are ignored.
+/// Parse a selector string like `0x10` (16), `10` (ten) or `32`. Spaces around it are ignored, and
+/// so are zeros and one plus sign before the digits.
 pub fn parse_selector(text: &str) -> DispatchResult<u8> {
     let trimmed = text.trim();
     let parsed = if let Some(hex) = trimmed
@@ -44,9 +45,9 @@ pub fn parse_selector(text: &str) -> DispatchResult<u8> {
         trimmed.parse::<u8>()
     };
     parsed.map_err(|_| {
-        let (shown, more) = shortened(text, 40);
         DispatchError::InvalidInput(format!(
-            "bad selector `{shown}{more}`: expected 0 to 255 or 0x00 to 0xFF"
+            "bad selector `{}`: expected 0 to 255 or 0x00 to 0xFF",
+            short_name(text)
         ))
     })
 }
@@ -61,11 +62,14 @@ pub fn table_from_toml(text: &str) -> DispatchResult<OperationTable> {
     table_from_config(config)
 }
 
-/// The parser repeats the line that a mistake is in, and that line may be of any length.
+/// The parser repeats the line that a mistake is in. That line may be of any length and have any
+/// character in it.
 fn short_lines(message: &str) -> String {
     let lines = message.lines().map(|line| {
         let (shown, more) = shortened(line, 160);
-        format!("{shown}{more}")
+        // A tab stays, so that the mark under the line does.
+        let shown: Vec<_> = shown.split('\t').map(printable).collect();
+        shown.join("\t") + more
     });
     lines.collect::<Vec<_>>().join("\n")
 }
@@ -91,7 +95,8 @@ pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTab
     if let Some(pair) = operations.windows(2).find(|pair| pair[0].0 == pair[1].0) {
         return Err(DispatchError::InvalidInput(format!(
             "`{}` and `{}` are the same selector",
-            pair[0].1, pair[1].1
+            short_name(&pair[0].1),
+            short_name(&pair[1].1)
         )));
     }
 

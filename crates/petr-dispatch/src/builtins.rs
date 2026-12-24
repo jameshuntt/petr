@@ -25,6 +25,25 @@ pub(crate) fn shortened(text: &str, chars: usize) -> (&str, &'static str) {
     }
 }
 
+/// A text of the caller as a message shows it: characters that end the line or turn the direction
+/// of the text are written as Rust writes them, `\n` and `\u{202e}`. Quotes stay as they are.
+pub(crate) fn printable(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '"' | '\'' | '\\' => out.push(c),
+            _ => out.extend(c.escape_debug()),
+        }
+    }
+    out
+}
+
+/// At most 40 characters of a text for a message, [`printable`].
+pub(crate) fn short_name(text: &str) -> String {
+    let (shown, more) = shortened(text, 40);
+    printable(shown) + more
+}
+
 /// The text of a refused number. A long text is cut short.
 fn not_digits(text: &str, digits: &str) -> DispatchError {
     let (shown, more) = shortened(text, 40);
