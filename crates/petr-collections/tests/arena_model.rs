@@ -1,8 +1,9 @@
-//! Both arenas against a model that has no slots: the list of every handle ever given out, each
+//! Both arenas, and the dispatch vector over the first, against a model that has no slots: the list of every handle ever given out, each
 //! with the value it stands for or nothing. A handle is good exactly while it has one.
 
 use petr_collections::{
-    KeyedArena, KeyedArenaHandle, KeyedArenaResult, PagedKeyedArena, PagedKeyedArenaHandle,
+    KeyedArena, KeyedArenaHandle, KeyedArenaResult, KeyedDispatchVec, PagedKeyedArena,
+    PagedKeyedArenaHandle,
 };
 use petr_core::{Key, ProphecyBits, SelectorWord};
 use proptest::prelude::*;
@@ -54,13 +55,15 @@ trait Arena {
     fn change(&mut self, step: Step, handle: Self::Handle) -> KeyedArenaResult<Self::Handle>;
     fn empty(&mut self, step: Step);
     fn live(&self) -> Vec<Self::Handle>;
+    fn at(&self, index: usize) -> Option<Self::Handle>;
+    fn has(&self, handle: Self::Handle) -> bool;
     fn index(handle: Self::Handle) -> usize;
     /// Entries, vacant slots, slots.
     fn sizes(&self) -> (usize, usize, usize);
 }
 
 macro_rules! arena {
-    ([$($generics:tt)*] $arena:ty, $handle:ty, $reset:ident) => {
+    ([$($generics:tt)*] $arena:ty, $handle:ty, $insert:ident, [$($inner:tt)*], $reset:ident) => {
         impl<$($generics)*> Arena for $arena {
             type Handle = $handle;
             fn make() -> Self {
@@ -68,7 +71,7 @@ macro_rules! arena {
             }
             fn insert(&mut self, value: u64, byte: u8) -> Self::Handle {
                 let selector = SelectorWord::new(byte, 1, byte);
-                self.insert(value, (byte % 4) as usize, selector, hint(byte)).unwrap()
+                self.$insert(value, (byte % 4) as usize, selector, hint(byte)).unwrap()
             }
             fn remove(&mut self, handle: Self::Handle) -> KeyedArenaResult<u64> {
                 self.remove(handle)
@@ -84,7 +87,7 @@ macro_rules! arena {
                     Step::Tag(_, to) => self.set_tag(handle, (to % 4) as usize),
                     Step::Select(_, to) => self.set_selector(handle, SelectorWord::new(1, 1, to)),
                     Step::Foresee(_, to) => self.set_prophecy(handle, hint(to)),
-                    _ => self.refresh_generation(handle),
+                    _ => self $($inner)*.refresh_generation(handle),
                 }
             }
             fn empty(&mut self, step: Step) {
@@ -92,6 +95,12 @@ macro_rules! arena {
             }
             fn live(&self) -> Vec<Self::Handle> {
                 self.live_handles()
+            }
+            fn at(&self, index: usize) -> Option<Self::Handle> {
+                self.handle_at(index)
+            }
+            fn has(&self, handle: Self::Handle) -> bool {
+                self.contains(handle)
             }
             fn index(handle: Self::Handle) -> usize {
                 handle.index() as usize
@@ -103,8 +112,9 @@ macro_rules! arena {
         }
     };
 }
-arena!([] KeyedArena<u64, 2>, KeyedArenaHandle<u64, 2>, clear);
-arena!([const PAGE: usize] PagedKeyedArena<u64, 2, PAGE>, PagedKeyedArenaHandle<u64, 2, PAGE>, reset_retain_pages);
+arena!([] KeyedArena<u64, 2>, KeyedArenaHandle<u64, 2>, insert, [], clear);
+arena!([] KeyedDispatchVec<u64, 2>, KeyedArenaHandle<u64, 2>, push, [.arena_mut()], clear);
+arena!([const PAGE: usize] PagedKeyedArena<u64, 2, PAGE>, PagedKeyedArenaHandle<u64, 2, PAGE>, insert, [], reset_retain_pages);
 
 fn compare<A: Arena>(steps: &[Step]) {
     let mut arena = A::make();
@@ -169,11 +179,16 @@ fn compare<A: Arena>(steps: &[Step]) {
         }
         for (handle, value) in &model {
             assert_eq!(arena.get(*handle).ok(), value.as_ref(), "step {at}");
+            assert_eq!(arena.has(*handle), value.is_some());
         }
         let mut live: Vec<_> = model.iter().filter(|(_, value)| value.is_some()).collect();
         live.sort_by_key(|(handle, _)| A::index(*handle));
         let live: Vec<_> = live.into_iter().map(|(handle, _)| *handle).collect();
         assert_eq!(arena.live(), live);
+        for index in 0..most + 2 {
+            let there = live.iter().find(|handle| A::index(**handle) == index);
+            assert_eq!(arena.at(index).as_ref(), there);
+        }
         // A slot is made only when there is none to use again.
         most = most.max(live.len());
         assert_eq!(arena.sizes(), (live.len(), most - live.len(), most));
@@ -191,6 +206,7 @@ proptest! {
     #[test]
     fn arenas_agree_with_the_list(steps in steps(if cfg!(miri) { 20 } else { 80 })) {
         compare::<KeyedArena<u64, 2>>(&steps);
+        compare::<KeyedDispatchVec<u64, 2>>(&steps);
         // One entry to a page, two, an odd number, and more than there are entries.
         compare::<PagedKeyedArena<u64, 2, 1>>(&steps);
         compare::<PagedKeyedArena<u64, 2, 2>>(&steps);

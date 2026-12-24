@@ -82,9 +82,9 @@ emptied_by_a_panic!(
 fn reserving_more_than_there_can_be_is_an_error() {
     let mut arena = PagedKeyedArena::<u64, 2, 4>::with_key(Key::from_seed(5));
     let handle = arena.insert(1, 0, SELECTOR, HINT).unwrap();
-    let mut requests = vec![usize::MAX, usize::MAX - 1, usize::MAX / 2, usize::MAX / 64];
+    let mut requests = vec![usize::MAX, usize::MAX - 1, usize::MAX / 2];
     if usize::BITS > 32 {
-        requests.extend([1 << 32, 1 << 33, 1 << 40]);
+        requests.extend([1 << 32, 1 << 33, 1 << 40, usize::MAX / 64]);
     }
     for additional in requests {
         assert_eq!(
