@@ -73,6 +73,7 @@
 - `petr-math`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 - `petr-resource`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 - `petr-spatial`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 
 ### Changed
 
