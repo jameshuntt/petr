@@ -49,10 +49,27 @@ pub fn table_from_toml(text: &str) -> DispatchResult<OperationTable> {
 }
 
 /// Build an operation table from a parsed config.
+///
+/// Two names for one selector (`"0x10"` and `"16"`) are refused. Of several mistakes, the one with
+/// the lowest selector is reported.
 pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTable> {
+    // The map has no order of its own: without this one, what is kept or reported would vary.
+    let mut names: Vec<_> = config.operations.into_iter().collect();
+    names.sort_by(|(a, _), (b, _)| a.cmp(b));
+    let mut operations = Vec::with_capacity(names.len());
+    for (name, op) in names {
+        operations.push((parse_selector(&name)?, name, op));
+    }
+    operations.sort_by_key(|(selector, ..)| *selector);
+    if let Some(pair) = operations.windows(2).find(|pair| pair[0].0 == pair[1].0) {
+        return Err(DispatchError::InvalidInput(format!(
+            "`{}` and `{}` are the same selector",
+            pair[0].1, pair[1].1
+        )));
+    }
+
     let mut table = OperationTable::new();
-    for (selector_text, op) in config.operations {
-        let selector = parse_selector(&selector_text)?;
+    for (selector, _, op) in operations {
         let name = op.op_type.clone();
         match op.op_type.as_str() {
             "nop" => table.register(selector, name, op_nop, OpArg::default()),

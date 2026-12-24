@@ -105,3 +105,50 @@ fn a_number_that_the_operation_cannot_use_is_refused_when_loading() {
         }
     }
 }
+
+/// The map of a TOML table has no order, so of two names for one selector sometimes the one and
+/// sometimes the other was kept.
+#[test]
+fn two_names_for_one_selector_are_refused() {
+    let config = |a: &str, b: &str| {
+        table_from_toml(&format!(
+            "[operations]\n\"{a}\" = {{ type = \"acc_add\", value = 1 }}\n\
+             \"{b}\" = {{ type = \"acc_add\", value = 2 }}\n"
+        ))
+    };
+    for (a, b) in [
+        ("0x10", "16"),
+        ("0x0A", "0x0a"),
+        ("0XFF", "255"),
+        ("7", " 7"),
+        ("07", "7"),
+    ] {
+        for _ in 0..if cfg!(miri) { 1 } else { 8 } {
+            let error = config(a, b).unwrap_err();
+            assert_eq!(
+                error,
+                config(b, a).unwrap_err(),
+                "the order does not matter"
+            );
+            let text = error.to_string();
+            assert!(text.contains(&format!("`{a}`")), "{text}");
+            assert!(text.contains(&format!("`{b}`")), "{text}");
+        }
+    }
+    assert!(config("0x10", "10").is_ok());
+}
+
+#[test]
+fn of_several_mistakes_the_same_one_is_reported_every_time() {
+    let text = "[operations]\n\
+        \"0x03\" = { type = \"three\" }\n\
+        \"0x01\" = { type = \"one\" }\n\
+        \"0x02\" = { type = \"two\" }\n\
+        \"0x04\" = { type = \"add_prefix\" }\n";
+    for _ in 0..if cfg!(miri) { 2 } else { 32 } {
+        assert_eq!(
+            table_from_toml(text).unwrap_err(),
+            DispatchError::UnknownOperationType("one".into())
+        );
+    }
+}

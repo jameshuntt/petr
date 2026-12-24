@@ -26,6 +26,9 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-dispatch`: a number of an octal or octet operation that is negative or over 32 bits was cut to
   32 bits: adding -1 added 4294967295. It is `InvalidInput` now, when a configuration is loaded and
   when the operation runs.
+- `petr-dispatch`: of two names for one selector in a configuration (`"0x10"` and `"16"`) sometimes the
+  one and sometimes the other was kept. That is `InvalidInput` now. Of several mistakes the same one
+  is reported every time.
 
 ## 0.1.1 (2026-12-23)
 
