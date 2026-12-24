@@ -450,7 +450,7 @@ impl ExecutionPlan {
         if handler_id == prerequisite {
             return Err(ExecutionError::SelfDependency(handler_id));
         }
-        if self.reaches(prerequisite, handler_id, &mut BTreeSet::new()) {
+        if self.reaches(prerequisite, handler_id) {
             return Err(ExecutionError::DependencyCycle {
                 handler_id,
                 prerequisite,
@@ -850,17 +850,19 @@ impl ExecutionPlan {
             .unwrap_or(true)
     }
 
-    fn reaches(&self, start: u32, target: u32, visited: &mut BTreeSet<u32>) -> bool {
-        if start == target {
-            return true;
+    /// Whether `target` is `start` or one of those that `start` waits for, over any number of
+    /// handlers. No recursion: a chain may be longer than the stack is deep.
+    fn reaches(&self, start: u32, target: u32) -> bool {
+        let mut visited = BTreeSet::from([start]);
+        let mut open = vec![start];
+        while let Some(id) = open.pop() {
+            if id == target {
+                return true;
+            }
+            let prerequisites = self.dependencies.get(&id).into_iter().flatten();
+            open.extend(prerequisites.filter(|id| visited.insert(**id)));
         }
-        if !visited.insert(start) {
-            return false;
-        }
-        self.dependencies
-            .get(&start)
-            .map(|deps| deps.iter().any(|dep| self.reaches(*dep, target, visited)))
-            .unwrap_or(false)
+        false
     }
 }
 

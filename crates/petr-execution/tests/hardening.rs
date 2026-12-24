@@ -445,3 +445,31 @@ fn immutable_plan_replays_identically_from_multiple_threads() {
         assert_eq!(worker.join().unwrap(), expected);
     }
 }
+
+/// A plan is data of the caller, and a chain in it may be long. The stack of the thread is set.
+#[test]
+fn a_long_chain_of_dependencies_does_not_overflow_the_stack() {
+    const LEN: u32 = 20_000;
+    let run = || {
+        let mut plan = ExecutionPlan::new(CpuSet::from_count(1).unwrap());
+        for id in 0..LEN {
+            let (any, spare) = (Placement::Any, Obligation::Opportunistic);
+            plan.insert(handler(id, "link", always(), any, spare, None))
+                .unwrap();
+        }
+        for id in 1..LEN {
+            plan.add_dependency(id - 1, id).unwrap();
+        }
+        assert!(matches!(
+            plan.add_dependency(LEN - 1, 0),
+            Err(ExecutionError::DependencyCycle { .. })
+        ));
+        plan.add_dependency(0, LEN - 1).unwrap();
+    };
+    std::thread::Builder::new()
+        .stack_size(512 * 1024)
+        .spawn(run)
+        .unwrap()
+        .join()
+        .unwrap();
+}

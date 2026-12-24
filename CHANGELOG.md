@@ -39,6 +39,8 @@
 - `petr-temporal`: with `MissedWindowPolicy::Replay` a gap of 2^64 slots or more (2^32 where `usize` has
   32 bits: 72 minutes of microseconds) passed `max_slots` and was replayed slot by slot. Slots that
   begin more than 584 years after the start were replayed as the slot there.
+- `petr-execution`: `add_dependency` followed a chain by recursion, and one of some thousand handlers
+  overflowed the stack, which ends the process.
 - `petr-core`: `KeyedTaggedNonNull::reveal` with a wrong key gave a pointer to a wrong address where it
   knew the right one. It is `TagError::KeyRevealFailed` now, which nothing returned before.
 - `petr-core`: `Key::mask_addr` accepted address zero and made a word that cannot be revealed.
