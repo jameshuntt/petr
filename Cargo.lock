@@ -805,6 +805,7 @@ dependencies = [
  "liaise",
  "petr-core",
  "petr-protection",
+ "test-spec-contract",
  "thiserror",
 ]
 

@@ -16,6 +16,10 @@ petr-core = { path = "../petr-core", version = "0.2.1" }
 thiserror = { workspace = true }
 liaise = { workspace = true, optional = true }
 
+[dev-dependencies]
+# the laws behind tests/contracts.rs; a version when it is released
+test-spec-contract = { path = "../../../test-spec/crates/test-spec-contract" }
+
 [features]
 default = []
 # Diagnostic codes for the errors.
