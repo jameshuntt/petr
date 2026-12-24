@@ -18,6 +18,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The commit of https://github.com/jameshuntt/scope that a push and a tag test with, in the jobs loom and
+  # runtime. scope moves on by itself, and a release here must not depend on what its main is that day.
+  # This one is on scope's main: 0.4.0, and the correction that lets its own tests build for loom with
+  # warnings denied. The weekly run takes scope's newest main instead, and shows what changed there. To
+  # move on, name a later commit that both jobs pass with.
+  SCOPE_TESTED: c5daeaa525df5075d39991fb971ea3d260c9a73e
 
 jobs:
   test:
@@ -114,13 +120,12 @@ jobs:
             git clone --depth 1 "https://github.com/jameshuntt/$s.git" "../$s"
             echo "$s: $(git -C "../$s" rev-parse --short HEAD)"
           done
-          # scope moves on by itself, and a release here must not wait for it: a push and a tag take the
-          # last scope that this job passed with. The weekly run takes its main, and shows what changed.
+          # a push and a tag: the named commit of scope. The weekly run: its newest main (see SCOPE_TESTED).
           if [ "$GITHUB_EVENT_NAME" != schedule ]; then
-            git -C ../scope fetch -q --depth 1 origin 320c5bd961598edba4f5eb6a628d40a1c62f5c71
+            git -C ../scope fetch -q --depth 1 origin "$SCOPE_TESTED"
             git -C ../scope checkout -q FETCH_HEAD
-            echo "scope for this run: $(git -C ../scope rev-parse --short HEAD)"
           fi
+          echo "scope for this run: $(git -C ../scope rev-parse HEAD)"
       - name: TEST_LOOM.command (the PETR authority models, then the scope and ob-serve-a-bowl models)
         env:
           RUSTFLAGS: --cfg loom -D warnings
@@ -155,6 +160,12 @@ jobs:
             git clone --depth 1 "https://github.com/jameshuntt/$s.git" "../$s"
             echo "$s: $(git -C "../$s" rev-parse --short HEAD)"
           done
+          # a push and a tag: the named commit of scope. The weekly run: its newest main (see SCOPE_TESTED).
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+            git -C ../scope fetch -q --depth 1 origin "$SCOPE_TESTED"
+            git -C ../scope checkout -q FETCH_HEAD
+          fi
+          echo "scope for this run: $(git -C ../scope rev-parse HEAD)"
       - name: allot
         run: |
           cargo test --manifest-path ../allot/Cargo.toml --features paging
