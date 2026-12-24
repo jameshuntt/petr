@@ -1,4 +1,7 @@
-use crate::{DispatchError, DispatchResult, OpFrame};
+use crate::{
+    DispatchResult, OpFrame,
+    builtins::{checked_add, checked_mul, octet_text},
+};
 
 /// Copyable argument for dense dispatch entries.
 ///
@@ -67,26 +70,23 @@ pub fn dense_add_suffix(mut frame: OpFrame, arg: DenseOpArg) -> DispatchResult<O
     Ok(frame)
 }
 
-/// Add to accumulator.
+/// Add to accumulator. A sum that does not fit is
+/// [`DispatchError::InvalidInput`](crate::DispatchError::InvalidInput).
 pub fn dense_acc_add(mut frame: OpFrame, arg: DenseOpArg) -> DispatchResult<OpFrame> {
-    frame.acc += arg.n;
+    frame.acc = checked_add(frame.acc, arg.n)?;
     Ok(frame)
 }
 
-/// Multiply accumulator.
+/// Multiply accumulator. A product that does not fit is
+/// [`DispatchError::InvalidInput`](crate::DispatchError::InvalidInput).
 pub fn dense_acc_mul(mut frame: OpFrame, arg: DenseOpArg) -> DispatchResult<OpFrame> {
-    frame.acc *= arg.n;
+    frame.acc = checked_mul(frame.acc, arg.n)?;
     Ok(frame)
 }
 
 /// Validate and normalize a hex/octet string.
 pub fn dense_octet_encode(mut frame: OpFrame, _arg: DenseOpArg) -> DispatchResult<OpFrame> {
-    if !frame.text.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(DispatchError::InvalidInput(frame.text));
-    }
-    let value = u32::from_str_radix(&frame.text, 16)
-        .map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:X}", value);
+    frame.text = octet_text(&frame.text)?;
     Ok(frame)
 }
 

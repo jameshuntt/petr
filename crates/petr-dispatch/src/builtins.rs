@@ -17,59 +17,93 @@ pub fn op_add_suffix(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame>
     Ok(frame)
 }
 
-/// Add to accumulator.
+/// The text of a refused number. A long text is cut short.
+fn not_digits(text: &str, digits: &str) -> DispatchError {
+    let shown: String = text.chars().take(40).collect();
+    let more = if shown.len() < text.len() { "..." } else { "" };
+    DispatchError::InvalidInput(format!(
+        "{shown:?}{more} is not {digits} number from 0 to 2^32 - 1"
+    ))
+}
+
+/// The number that `text` writes in `radix`, digits only.
+fn digits(text: &str, radix: u32) -> DispatchResult<u32> {
+    // `from_str_radix` alone would take a plus sign.
+    if text.chars().all(|c| c.is_digit(radix)) {
+        if let Ok(value) = u32::from_str_radix(text, radix) {
+            return Ok(value);
+        }
+    }
+    Err(not_digits(
+        text,
+        if radix == 8 {
+            "an octal"
+        } else {
+            "a hexadecimal"
+        },
+    ))
+}
+
+/// The argument of an operation on digits.
+pub(crate) fn digits_arg(n: i64) -> DispatchResult<u32> {
+    u32::try_from(n).map_err(|_| {
+        DispatchError::InvalidInput(format!("the argument {n} is not from 0 to 2^32 - 1"))
+    })
+}
+
+pub(crate) fn checked_add(acc: i64, n: i64) -> DispatchResult<i64> {
+    acc.checked_add(n)
+        .ok_or_else(|| DispatchError::InvalidInput(format!("{acc} + {n} does not fit in an i64")))
+}
+
+pub(crate) fn checked_mul(acc: i64, n: i64) -> DispatchResult<i64> {
+    acc.checked_mul(n)
+        .ok_or_else(|| DispatchError::InvalidInput(format!("{acc} * {n} does not fit in an i64")))
+}
+
+pub(crate) fn octet_text(text: &str) -> DispatchResult<String> {
+    Ok(format!("{:X}", digits(text, 16)?))
+}
+
+/// Add to accumulator. A sum that does not fit is [`DispatchError::InvalidInput`].
 pub fn op_acc_add(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> {
-    frame.acc += arg.n;
+    frame.acc = checked_add(frame.acc, arg.n)?;
     Ok(frame)
 }
 
-/// Multiply accumulator.
+/// Multiply accumulator. A product that does not fit is [`DispatchError::InvalidInput`].
 pub fn op_acc_mul(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> {
-    frame.acc *= arg.n;
+    frame.acc = checked_mul(frame.acc, arg.n)?;
     Ok(frame)
 }
 
-/// Validate and multiply an octal string.
+/// Validate and multiply an octal string. The text and the argument are numbers of 32 bits
+/// without a sign; a larger product stops at `u32::MAX`.
 pub fn op_octal_multiply(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> {
-    if !frame.text.chars().all(|c| c.is_digit(8)) {
-        return Err(DispatchError::InvalidInput(frame.text));
-    }
-    let value = u32::from_str_radix(&frame.text, 8)
-        .map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:o}", value.saturating_mul(arg.n as u32));
+    let value = digits(&frame.text, 8)?.saturating_mul(digits_arg(arg.n)?);
+    frame.text = format!("{value:o}");
     Ok(frame)
 }
 
-/// Validate and add to an octal string.
+/// Validate and add to an octal string. The text and the argument are numbers of 32 bits
+/// without a sign; a larger sum stops at `u32::MAX`.
 pub fn op_octal_add(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> {
-    if !frame.text.chars().all(|c| c.is_digit(8)) {
-        return Err(DispatchError::InvalidInput(frame.text));
-    }
-    let value = u32::from_str_radix(&frame.text, 8)
-        .map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:o}", value.saturating_add(arg.n as u32));
+    let value = digits(&frame.text, 8)?.saturating_add(digits_arg(arg.n)?);
+    frame.text = format!("{value:o}");
     Ok(frame)
 }
 
-/// Validate and normalize a hex/octet string.
+/// Validate and normalize a hex/octet string of at most 32 bits.
 pub fn op_octet_encode(mut frame: OpFrame, _arg: &OpArg) -> DispatchResult<OpFrame> {
-    if !frame.text.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(DispatchError::InvalidInput(frame.text));
-    }
-    let value = u32::from_str_radix(&frame.text, 16)
-        .map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:X}", value);
+    frame.text = octet_text(&frame.text)?;
     Ok(frame)
 }
 
-/// Validate and add to a hex/octet string.
+/// Validate and add to a hex/octet string. The text and the argument are numbers of 32 bits
+/// without a sign; a larger sum stops at `u32::MAX`.
 pub fn op_octet_add(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> {
-    if !frame.text.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(DispatchError::InvalidInput(frame.text));
-    }
-    let value = u32::from_str_radix(&frame.text, 16)
-        .map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:X}", value.saturating_add(arg.n as u32));
+    let value = digits(&frame.text, 16)?.saturating_add(digits_arg(arg.n)?);
+    frame.text = format!("{value:X}");
     Ok(frame)
 }
 
