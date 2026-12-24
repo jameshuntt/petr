@@ -66,6 +66,8 @@
 - `petr-core`, `petr-temporal`: tagged pointers and temporal handles can be printed whatever the value is.
 - `petr-resource`: handles, kinds, classes, operations and effects can be hashed.
 - `petr-affinity`: `CpuId` has `Display`.
+- The published packages carry this changelog: `CHANGELOG.md` in each package folder is a link to
+  this file, and cargo packs its text.
 
 ### Changed
 
