@@ -29,6 +29,8 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-dispatch`: of two names for one selector in a configuration (`"0x10"` and `"16"`) sometimes the
   one and sometimes the other was kept. That is `InvalidInput` now. Of several mistakes the same one
   is reported every time.
+- `petr-spatial`: `BranchlessQuadtree::route` with a depth over 32 panicked in a debug build and gave
+  wrong quadrants in a release build. The levels above the 32 bits of a coordinate are 0 now.
 
 ## 0.1.1 (2026-12-23)
 
