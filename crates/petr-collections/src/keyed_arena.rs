@@ -1,4 +1,4 @@
-use core::{marker::PhantomData, num::NonZeroUsize, ptr::NonNull};
+use core::{marker::PhantomData, num::NonZeroUsize};
 
 use petr_core::{Key, LowTagLayout, ProphecyBits, SelectorWord, TagResult};
 use petr_dispatch::{DispatchResult, OpFrame, OperationTable};
@@ -109,7 +109,6 @@ impl<T, const LOW_BITS: usize> KeyedArenaHandle<T, LOW_BITS> {
 #[derive(Debug)]
 struct ArenaEntry<T, const LOW_BITS: usize> {
     value: Box<T>,
-    ptr: NonNull<T>,
     generation: u32,
     check: NonZeroUsize,
     selector: SelectorWord,
@@ -117,6 +116,11 @@ struct ArenaEntry<T, const LOW_BITS: usize> {
 }
 
 impl<T, const LOW_BITS: usize> ArenaEntry<T, LOW_BITS> {
+    /// Where the value is, for as long as the entry lives. A number: access goes through the box.
+    fn address(&self) -> usize {
+        (&raw const *self.value) as usize
+    }
+
     fn handle(&self, index: usize) -> KeyedArenaHandle<T, LOW_BITS> {
         KeyedArenaHandle {
             index: index as u32,
@@ -182,9 +186,12 @@ pub type KeyedArenaResult<T> = Result<T, KeyedArenaError>;
 /// A provenance-preserving, keyed, generation-checked arena.
 ///
 /// This is the hardened general-purpose form behind the workspace's collection
-/// ideas. Values are owned by stable `Box<T>` allocations. The arena keeps the
-/// real `NonNull<T>` internally for provenance-preserving access and stores a
-/// masked check word only as a validation/capability word.
+/// ideas. Values are owned by stable `Box<T>` allocations and reached through
+/// them only. The masked check word is a validation/capability word: no pointer
+/// is ever made from it.
+///
+/// With low tag bits, `T` needs an alignment of `2^LOW_BITS`, as `#[repr(align(16))]` gives it
+/// for four bits. With less, it depends on the allocator whether a value can be inserted.
 ///
 /// Each handle carries:
 ///
@@ -296,9 +303,8 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         prophecy: ProphecyBits,
     ) -> KeyedArenaResult<KeyedArenaHandle<T, LOW_BITS>> {
         LowTagLayout::<LOW_BITS>::validate_tag(tag)?;
-        let mut value = Box::new(value);
-        let ptr = NonNull::from(value.as_mut());
-        let check = self.key.mask_addr(ptr.as_ptr() as usize, tag)?;
+        let value = Box::new(value);
+        let check = self.key.mask_addr((&raw const *value) as usize, tag)?;
         let index = self.vacant_slot()?;
         let generation = self
             .generations
@@ -307,7 +313,6 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
 
         let entry = ArenaEntry {
             value,
-            ptr,
             generation,
             check,
             selector,
@@ -382,7 +387,7 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
             });
         }
         let revealed = self.key.reveal_addr(handle.check)?;
-        if revealed != entry.ptr.as_ptr() as usize {
+        if revealed != entry.address() {
             return Err(KeyedArenaError::RevealMismatch {
                 index: handle.index,
             });
@@ -470,7 +475,7 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         let entry = self.entries[index]
             .as_mut()
             .expect("validated live arena entry");
-        entry.check = self.key.mask_addr(entry.ptr.as_ptr() as usize, tag)?;
+        entry.check = self.key.mask_addr(entry.address(), tag)?;
         Ok(entry.handle(index))
     }
 
