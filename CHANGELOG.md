@@ -1,5 +1,72 @@
 # Changelog
 
+## 0.2.2 (unreleased)
+
+### Fixed
+
+- `petr-hw`: the native code did nothing useful in 0.2.1.
+  - With `aarch64-mte` the crate did not compile for Linux on AArch64, the only target where the
+    feature does something, and with `aarch64-pac` a program that uses it did not. `cargo check`,
+    which CI ran, does not notice. The functions now name the processor features they need.
+  - On macOS, `NativePacToken::authenticate` accepted every modifier: the system leaves the key off
+    and signing returns the address as it was. `sign` is now `PacError::NativeUnavailable` there.
+    `native_pac_active` is new and tells beforehand.
+  - A failed authentication ended the process on processors with FEAT_FPAC. It is
+    `AuthenticationFailed` now, as documented.
+  - `MteError::Enforcement` has the error number of the system. It was always -1.
+- `petr-affinity`: `pin_current` with a number past the CPU set of the system ended the process on
+  Linux (1024 and more) and could pin to another CPU on Windows (64 and more). It is
+  `PinningFailed` now.
+- `petr-collections`: a destructor that panics during `KeyedArena::clear`, `PagedKeyedArena::clear`
+  or `reset_retain_pages` left the arena with wrong counts, and later insertions panicked. It is
+  empty and usable now, and the values after the one that panicked are dropped too.
+- `petr-collections`: the pointers in the handles of `TaggedVec`, `KeyedTaggedVec`, `DispatchVec` and
+  `TaggedSlab` were made before the box was moved to its place, so that reading through them, which
+  their documentation allows, was undefined behavior (Miri, Stacked Borrows).
+- `petr-collections`: `PagedKeyedArena::reserve_entries` panicked, or allocated without end, for more
+  entries than there can be. It is `CapacityExceeded` now.
+- `petr-collections`: `ArenaEngine::decode_handle` accepted some damaged `prophecy` bytes.
+- `petr-dispatch`: adding to and multiplying the accumulator panicked on overflow in a debug build and
+  wrapped around in a release build. It is `InvalidInput` now, also in the dense table.
+- `petr-dispatch`: a number of an octal or octet operation that is negative or over 32 bits was cut to
+  32 bits: adding -1 added 4294967295. It is `InvalidInput` now, when a configuration is loaded and
+  when the operation runs.
+- `petr-dispatch`: of two names for one selector in a configuration (`"0x10"` and `"16"`) sometimes the
+  one and sometimes the other was kept. That is `InvalidInput` now. Of several mistakes the same one
+  is reported every time.
+- `petr-spatial`: `BranchlessQuadtree::route` with a depth over 32 panicked in a debug build and gave
+  wrong quadrants in a release build. The levels above the 32 bits of a coordinate are 0 now.
+- `petr-temporal`: with `MissedWindowPolicy::Replay` a gap of 2^64 slots or more (2^32 where `usize` has
+  32 bits: 72 minutes of microseconds) passed `max_slots` and was replayed slot by slot. Slots that
+  begin more than 584 years after the start were replayed as the slot there.
+- `petr-core`: `KeyedTaggedNonNull::reveal` with a wrong key gave a pointer to a wrong address where it
+  knew the right one. It is `TagError::KeyRevealFailed` now, which nothing returned before.
+- `petr-core`: `Key::mask_addr` accepted address zero and made a word that cannot be revealed.
+- `petr-core`: `{:?}` of `Key`, `KeyMaterial` and everything that has a key printed the mask.
+
+### Added
+
+- A README for each crate, with its smallest use, a refusal and its limits. The code in it is tested.
+- `petr-resource`: the examples `accounting`, `managed_or_not` and `bounded_operation`.
+- Feature `liaise`, off by default, in the eight crates with an error type: a diagnostic code, a hint
+  and the facts of each error. Errors and text are the same with and without it.
+- `petr-core`: `SelectorWord::from_raw` and `SelectorWord::try_new`, `SplitTaggedNonNull::checked_word`.
+- `petr-spatial`: `Morton2::decode`; `Morton2` is ordered, and it and `Point2` can be hashed.
+- `petr-collections`: `KeyedArena`, `KeyedDispatchVec` and `ArenaEngine` are `Send` and `Sync` if the value
+  is. The handles can be printed, compared and hashed whatever the value is.
+- `petr-core`, `petr-temporal`: tagged pointers and temporal handles can be printed whatever the value is.
+- `petr-resource`: handles, kinds, classes, operations and effects can be hashed.
+- `petr-affinity`: `CpuId` has `Display`.
+
+### Changed
+
+- Messages that name what was expected: `DispatchError` for text, selectors and operation types,
+  `ResourceError::InvalidHandle`, `TemporalError::InvalidPeriod` and `PhaseCountTooLarge`, and
+  `AffinityError`, which prints `CPU 3` in place of `CPU CpuId(3)`.
+- Documentation: the README no longer promises what `petr` 0.1.0 on crates.io does not have, and
+  `TESTING.md` names only files that are in this repository. The public items of `petr-temporal` and
+  `petr-affinity` are documented.
+
 ## 0.2.1 (2026-12-23)
 
 ### Fixed
