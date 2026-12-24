@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 (unreleased)
+
+`petr-core`, `petr-collections`, `petr-dispatch` and `petr-spatial`: the corrections of 0.2.2 that apply to
+this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo update`.
+
+### Fixed
+
+- `petr-collections`: a destructor that panics during `KeyedArena::clear`, `PagedKeyedArena::clear`
+  or `reset_retain_pages` left the arena with wrong counts, and later insertions panicked. It is
+  empty and usable now, and the values after the one that panicked are dropped too.
+
 ## 0.1.1 (2026-12-23)
 
 `petr-resource` and `petr-collections` only. The other crates of the 0.1 line stay at 0.1.0, and

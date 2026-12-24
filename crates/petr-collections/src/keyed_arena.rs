@@ -586,11 +586,14 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
     }
 
     /// Remove all live entries and reset reusable slot state.
+    ///
+    /// If dropping a value panics, the arena is empty all the same and can be used.
     pub fn clear(&mut self) {
-        self.entries.clear();
         self.free.clear();
         self.live = 0;
         self.generations.skip();
+        // Last, because it runs the destructors.
+        self.entries.clear();
     }
 }
 

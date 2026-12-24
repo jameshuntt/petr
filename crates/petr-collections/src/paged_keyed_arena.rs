@@ -825,12 +825,45 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     /// reuse the retained pages from slot zero and receive fresh generations and
     /// keyed check words. This is the reset operation for reusable workspaces.
     /// A page whose index has no page generation left is retired and passed over.
+    ///
+    /// If dropping a value panics, the other values are dropped too and the arena is reset all
+    /// the same. A second panic then aborts, as it does when a `Vec` is dropped.
     pub fn reset_retain_pages(&mut self) {
+        /// Drops the values, and goes on behind the one whose destructor panicked.
+        struct Emptying<'a, T, const LOW_BITS: usize, const PAGE_SIZE: usize> {
+            arena: &'a mut PagedKeyedArena<T, LOW_BITS, PAGE_SIZE>,
+            next: usize,
+        }
+        impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Emptying<'_, T, LOW_BITS, PAGE_SIZE> {
+            fn run(&mut self) {
+                while let Some(page) = self.arena.pages.get_mut(self.next / PAGE_SIZE) {
+                    let slot = &mut page.slots[self.next % PAGE_SIZE];
+                    self.next += 1;
+                    drop(slot.take());
+                }
+            }
+        }
+        impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Drop
+            for Emptying<'_, T, LOW_BITS, PAGE_SIZE>
+        {
+            fn drop(&mut self) {
+                self.run();
+                self.arena.reset_empty_pages();
+            }
+        }
+
+        Emptying {
+            arena: self,
+            next: 0,
+        }
+        .run();
+    }
+
+    /// The rest of a reset, once no page has an entry.
+    fn reset_empty_pages(&mut self) {
         let key = self.key;
         for (page_index, page) in self.pages.iter_mut().enumerate() {
-            for slot in &mut page.slots {
-                let _ = slot.take();
-            }
+            debug_assert!(page.slots.iter().all(Option::is_none));
             page.live = 0;
             let Some(generation) = self.page_generations.issue(page_index) else {
                 page.check = None;
@@ -850,12 +883,15 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     }
 
     /// Remove all live entries and release every page.
+    ///
+    /// If dropping a value panics, the arena is empty all the same and can be used.
     pub fn clear(&mut self) {
-        self.pages.clear();
         self.free.clear();
         self.live = 0;
         self.next_slot = 0;
         self.generations.skip();
+        // Last, because it runs the destructors.
+        self.pages.clear();
     }
 }
 
