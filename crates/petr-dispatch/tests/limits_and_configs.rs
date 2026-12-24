@@ -21,6 +21,9 @@ const EDGES: [i64; 11] = [
     i64::MAX,
 ];
 
+/// Characters in a text that is too long for a message.
+const LONG: usize = if cfg!(miri) { 1000 } else { 100_000 };
+
 fn refused(result: Result<OpFrame, DispatchError>) -> String {
     match result {
         Err(DispatchError::InvalidInput(text)) => text,
@@ -109,13 +112,10 @@ fn a_text_that_is_no_number_is_refused_with_the_text_and_what_was_expected() {
 
 #[test]
 fn a_long_text_is_not_repeated_in_full() {
-    let message = refused(op_octal_add(
-        OpFrame::text("é".repeat(100_000)),
-        &OpArg::n(1),
-    ));
+    let message = refused(op_octal_add(OpFrame::text("é".repeat(LONG)), &OpArg::n(1)));
     assert!(message.len() < 300, "{} bytes", message.len());
 
-    let long = "é".repeat(100_000);
+    let long = "é".repeat(LONG);
     for text in [
         format!("[operations]\n\"1\" = {{ type = \"{long}\n"),
         format!("[operations]\n\"1\" = {{ type = \"{long}\" }}"),
@@ -144,7 +144,7 @@ fn two_names_for_one_selector_are_refused() {
         ("7", " 7"),
         ("07", "7"),
     ] {
-        for _ in 0..8 {
+        for _ in 0..if cfg!(miri) { 1 } else { 8 } {
             let error = config(a, b).unwrap_err();
             assert_eq!(
                 error,
@@ -166,7 +166,7 @@ fn of_several_mistakes_the_same_one_is_reported_every_time() {
         \"0x01\" = { type = \"one\" }\n\
         \"0x02\" = { type = \"two\" }\n\
         \"0x04\" = { type = \"add_prefix\" }\n";
-    for _ in 0..32 {
+    for _ in 0..if cfg!(miri) { 2 } else { 32 } {
         assert_eq!(
             table_from_toml(text).unwrap_err(),
             DispatchError::UnknownOperationType("one".into())
@@ -230,7 +230,7 @@ fn each_mistake_in_a_config_has_a_message_that_leads_to_it() {
 
 #[test]
 fn every_selector_has_a_decimal_and_a_hex_name_and_nothing_else_is_one() {
-    for selector in 0..=u8::MAX {
+    for selector in (0..=u8::MAX).step_by(if cfg!(miri) { 51 } else { 1 }) {
         for name in [
             format!("{selector}"),
             format!("0x{selector:02x}"),
@@ -260,7 +260,7 @@ fn step(function: u8, next: Option<usize>) -> ChainStep {
 fn a_long_chain_without_a_cycle_is_not_taken_for_one() {
     let mut table = OperationTable::new();
     table.register(1, "one", op_acc_add, OpArg::n(1));
-    for length in [1usize, 63, 64, 65, 1000] {
+    for length in [1usize, 63, 64, 65, if cfg!(miri) { 200 } else { 1000 }] {
         let mut chain = ChainProgram::new();
         for at in 0..length {
             chain.push(step(1, (at + 1 < length).then_some(at + 1)));

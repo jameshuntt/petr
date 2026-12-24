@@ -60,10 +60,10 @@ fn the_largest_coordinates_come_back() {
     }
 }
 
-/// Every depth that can be written, 33 to 255 included.
+/// Every depth that can be written, 33 to 255 included. Miri: seven of them.
 #[test]
 fn a_route_is_the_last_digits_of_the_code_at_every_depth() {
-    for depth in 0..=u8::MAX {
+    for depth in (0..=u8::MAX).filter(|d| !cfg!(miri) || matches!(d, 0 | 1 | 31..=33 | 129 | 255)) {
         for x in EDGES {
             for y in [0, x, u32::MAX] {
                 let route = BranchlessQuadtree::new(depth).route(Point2 { x, y });

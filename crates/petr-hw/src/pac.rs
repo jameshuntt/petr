@@ -285,7 +285,7 @@ mod tests {
     #[cfg(target_pointer_width = "64")]
     #[test]
     fn a_token_passes_with_its_modifier_and_tag_and_key() {
-        for key in 1..50 {
+        for key in 1..if cfg!(miri) { 3 } else { 50 } {
             PROCESSOR.set(Processor::Signing(key));
             assert!(native_pac_active());
             let (tagged, modifier) = (pointer(3), PacModifier::new(key));

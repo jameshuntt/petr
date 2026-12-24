@@ -20,7 +20,7 @@ fn a_software_signature_passes_only_as_it_was_made() {
     let [a, b] = &mut values;
     let mut all = Vec::new();
     for value in [a, b] {
-        for tag in 0..16 {
+        for tag in (0..16).step_by(if cfg!(miri) { 9 } else { 1 }) {
             let tagged = TaggedNonNull::<Aligned, 4>::from_mut(value, tag).unwrap();
             for modifier in 0..4 {
                 for seed in 0..3 {

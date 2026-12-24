@@ -227,7 +227,7 @@ fn a_clock_that_is_set_back_runs_its_slots_again() {
 #[test]
 fn a_task_runs_in_its_phase_and_its_cycles() {
     let slot = Duration::from_millis(1);
-    for every in 1u64..=4 {
+    for every in 1u64..=if cfg!(miri) { 2 } else { 4 } {
         for offset in 0u64..=5 {
             for phase in 0..3 {
                 let seen = Slots::default();
