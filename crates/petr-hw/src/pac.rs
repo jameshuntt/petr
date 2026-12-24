@@ -42,9 +42,18 @@ impl PacModifier {
 
 /// Deterministic key for the portable PAC policy model.
 ///
-/// This is intentionally not a cryptographic substitute for architectural PAC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// This is intentionally not a cryptographic substitute for architectural PAC. `{:?}` leaves the
+/// number out, as for the key of `petr-core`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SoftwarePacKey(u64);
+
+impl core::fmt::Debug for SoftwarePacKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("SoftwarePacKey")
+            .field(&format_args!("<hidden>"))
+            .finish()
+    }
+}
 
 impl SoftwarePacKey {
     pub fn from_seed(seed: u64) -> Self {

@@ -13,6 +13,12 @@ use petr_hw::{
 #[repr(align(16))]
 struct Aligned([u8; 64]);
 
+#[test]
+fn a_key_does_not_print_its_number() {
+    let texts = [1, 2].map(|seed| format!("{:?}", SoftwarePacKey::from_seed(seed)));
+    assert_eq!(texts, ["SoftwarePacKey(<hidden>)"; 2]);
+}
+
 /// The model has 64 bits, so among these few hundred no two agree by chance.
 #[test]
 fn a_software_signature_passes_only_as_it_was_made() {
