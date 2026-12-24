@@ -19,6 +19,10 @@ liaise = ["dep:liaise"]
 thiserror = { workspace = true }
 liaise = { workspace = true, optional = true }
 
+[dev-dependencies]
+# the laws behind tests/contracts.rs; a version when it is released
+test-spec-contract = { path = "../../../test-spec/crates/test-spec-contract" }
+
 [package.metadata.docs.rs]
 all-features = true
 

@@ -67,7 +67,6 @@ fn a_refusal_names_what_was_needed_and_what_there_is() {
     .to_string();
     assert_eq!(
         text,
-        "protection requirement MemoryTagging is not supported by capabilities \
-         ProtectionCapabilities { authentication: true, memory_tagging: false }"
+        "the protection needed (memory tagging) is not supported: the backend has authentication only"
     );
 }
