@@ -200,7 +200,7 @@ fn an_unlucky_key_takes_nothing_it_does_not_hand_out() {
             .selector_word()
             .raw() as usize
         ^ (1usize << 16);
-    let key = Key::<0>::from_seed(undo_seed_mixing(word as u64));
+    let key = Key::<0>::from_seed(undo_seed_mixing(word) as u64);
     assert_eq!(key.mask(), word);
     let mut m = ResourceManager::<0>::with_key(0, pool(2, 0, 0, 0), key);
     let got = m.allocate(selector(ResourceKind::Ram, ResourceOp::Allocate), 1);
@@ -211,9 +211,9 @@ fn an_unlucky_key_takes_nothing_it_does_not_hand_out() {
     assert_eq!(m.pool().ram_chunks, 2);
 }
 
-/// The inverse of the three xor-shifts in `Key::from_seed`.
-fn undo_seed_mixing(mut x: u64) -> u64 {
-    let undo = |y: u64, shift: &dyn Fn(u64) -> u64| {
+/// The inverse of the three xor-shifts in `Key::from_seed`, which work on a `usize`.
+fn undo_seed_mixing(mut x: usize) -> usize {
+    let undo = |y: usize, shift: &dyn Fn(usize) -> usize| {
         let mut x = y;
         for _ in 0..64 {
             x = y ^ shift(x);

@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn an_old_handle_does_not_become_good_again() {
-        let mut slab = TaggedSlab::<u64, 3>::new();
+        let mut slab = TaggedSlab::<u64, 2>::new();
         let old = slab.insert(1, 0).unwrap();
         slab.remove(old).unwrap();
         // As after 2^32 - 2 further uses of the slot.

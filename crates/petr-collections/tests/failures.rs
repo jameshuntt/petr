@@ -80,7 +80,7 @@ emptied_by_a_panic!(
 /// An index has 32 bits. A reservation for more was a panic, or would have allocated without end.
 #[test]
 fn reserving_more_than_there_can_be_is_an_error() {
-    let mut arena = PagedKeyedArena::<u64, 3, 4>::with_key(Key::from_seed(5));
+    let mut arena = PagedKeyedArena::<u64, 2, 4>::with_key(Key::from_seed(5));
     let handle = arena.insert(1, 0, SELECTOR, HINT).unwrap();
     let mut requests = vec![usize::MAX, usize::MAX - 1, usize::MAX / 2, usize::MAX / 64];
     if usize::BITS > 32 {
@@ -104,12 +104,12 @@ fn reserving_more_than_there_can_be_is_an_error() {
 #[test]
 #[should_panic = "PAGE_SIZE must be nonzero"]
 fn a_page_of_nothing_is_refused_at_the_start() {
-    let _ = PagedKeyedArena::<u64, 3, 0>::with_key(Key::from_seed(5));
+    let _ = PagedKeyedArena::<u64, 2, 0>::with_key(Key::from_seed(5));
 }
 
 #[test]
 fn a_kernel_that_fails_keeps_what_was_done_before_it() {
-    let mut arena = PagedKeyedArena::<u64, 3, 4>::with_key(Key::from_seed(5));
+    let mut arena = PagedKeyedArena::<u64, 2, 4>::with_key(Key::from_seed(5));
     let handles: Vec<_> = (0..4)
         .map(|n| arena.insert(n, 0, SELECTOR, HINT).unwrap())
         .collect();
@@ -118,12 +118,12 @@ fn a_kernel_that_fails_keeps_what_was_done_before_it() {
         *value += 10;
         Ok(match index {
             0 => PagedEntryAction::Transition {
-                tag: 5,
+                tag: 3,
                 selector: SELECTOR,
                 prophecy: HINT,
             },
             2 => PagedEntryAction::Transition {
-                tag: 8,
+                tag: 4,
                 selector: SELECTOR,
                 prophecy: HINT,
             },
@@ -132,12 +132,12 @@ fn a_kernel_that_fails_keeps_what_was_done_before_it() {
     });
     assert_eq!(
         result,
-        Err(TagError::TagTooLarge { tag: 8, mask: 7 }.into())
+        Err(TagError::TagTooLarge { tag: 4, mask: 3 }.into())
     );
     // The first has a new tag. The third was changed and keeps its handle. The last was not seen.
     assert!(!arena.contains(handles[0]));
     let first = arena.handle_at(0).unwrap();
-    assert_eq!((first.tag(), arena.get(first)), (5, Ok(&10)));
+    assert_eq!((first.tag(), arena.get(first)), (3, Ok(&10)));
     assert_eq!(arena.get(handles[1]), Ok(&11));
     assert_eq!(arena.get(handles[2]), Ok(&12));
     assert_eq!(arena.get(handles[3]), Ok(&3));
@@ -146,14 +146,14 @@ fn a_kernel_that_fails_keeps_what_was_done_before_it() {
 /// The value is lost if it cannot be inserted, and nothing else happens.
 #[test]
 fn a_tag_that_does_not_fit_changes_nothing() {
-    let mut arena = KeyedArena::<u64, 3>::with_key(Key::from_seed(5));
-    let handle = arena.insert(1, 7, SELECTOR, HINT).unwrap();
-    let refused = TagError::TagTooLarge { tag: 8, mask: 7 };
+    let mut arena = KeyedArena::<u64, 2>::with_key(Key::from_seed(5));
+    let handle = arena.insert(1, 3, SELECTOR, HINT).unwrap();
+    let refused = TagError::TagTooLarge { tag: 4, mask: 3 };
     assert_eq!(
-        arena.try_insert(2, 8, SELECTOR, HINT),
+        arena.try_insert(2, 4, SELECTOR, HINT),
         Err(KeyedArenaError::Tag(refused.clone()))
     );
-    assert_eq!(arena.set_tag(handle, 8), Err(KeyedArenaError::Tag(refused)));
+    assert_eq!(arena.set_tag(handle, 4), Err(KeyedArenaError::Tag(refused)));
     assert_eq!((arena.len(), arena.slot_capacity()), (1, 1));
     assert_eq!(arena.get(handle), Ok(&1));
 }

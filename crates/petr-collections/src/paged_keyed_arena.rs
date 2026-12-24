@@ -909,8 +909,9 @@ mod tests {
 
     use super::*;
 
-    type Arena = PagedKeyedArena<u64, 3, 2>;
-    type Handle = PagedKeyedArenaHandle<u64, 3, 2>;
+    // Two low bits: where pointers have 32 bits, a `u64` may be aligned to 4.
+    type Arena = PagedKeyedArena<u64, 2, 2>;
+    type Handle = PagedKeyedArenaHandle<u64, 2, 2>;
 
     fn arena() -> Arena {
         Arena::with_key(Key::from_seed(0xA11))

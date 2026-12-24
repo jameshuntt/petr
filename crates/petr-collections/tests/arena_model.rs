@@ -42,7 +42,8 @@ fn hint(byte: u8) -> ProphecyBits {
     ProphecyBits::unpack(byte % 80)
 }
 
-/// What the two arenas have in common.
+/// What the two arenas have in common. They have two low bits, because a `u64` is aligned to 4 only
+/// on some targets.
 trait Arena {
     type Handle: Copy + PartialEq + std::fmt::Debug;
     fn make() -> Self;
@@ -67,7 +68,7 @@ macro_rules! arena {
             }
             fn insert(&mut self, value: u64, byte: u8) -> Self::Handle {
                 let selector = SelectorWord::new(byte, 1, byte);
-                self.insert(value, (byte % 8) as usize, selector, hint(byte)).unwrap()
+                self.insert(value, (byte % 4) as usize, selector, hint(byte)).unwrap()
             }
             fn remove(&mut self, handle: Self::Handle) -> KeyedArenaResult<u64> {
                 self.remove(handle)
@@ -80,7 +81,7 @@ macro_rules! arena {
             }
             fn change(&mut self, step: Step, handle: Self::Handle) -> KeyedArenaResult<Self::Handle> {
                 match step {
-                    Step::Tag(_, to) => self.set_tag(handle, (to % 8) as usize),
+                    Step::Tag(_, to) => self.set_tag(handle, (to % 4) as usize),
                     Step::Select(_, to) => self.set_selector(handle, SelectorWord::new(1, 1, to)),
                     Step::Foresee(_, to) => self.set_prophecy(handle, hint(to)),
                     _ => self.refresh_generation(handle),
@@ -102,8 +103,8 @@ macro_rules! arena {
         }
     };
 }
-arena!([] KeyedArena<u64, 3>, KeyedArenaHandle<u64, 3>, clear);
-arena!([const PAGE: usize] PagedKeyedArena<u64, 3, PAGE>, PagedKeyedArenaHandle<u64, 3, PAGE>, reset_retain_pages);
+arena!([] KeyedArena<u64, 2>, KeyedArenaHandle<u64, 2>, clear);
+arena!([const PAGE: usize] PagedKeyedArena<u64, 2, PAGE>, PagedKeyedArenaHandle<u64, 2, PAGE>, reset_retain_pages);
 
 fn compare<A: Arena>(steps: &[Step]) {
     let mut arena = A::make();
@@ -189,11 +190,11 @@ proptest! {
 
     #[test]
     fn arenas_agree_with_the_list(steps in steps(if cfg!(miri) { 20 } else { 80 })) {
-        compare::<KeyedArena<u64, 3>>(&steps);
+        compare::<KeyedArena<u64, 2>>(&steps);
         // One entry to a page, two, an odd number, and more than there are entries.
-        compare::<PagedKeyedArena<u64, 3, 1>>(&steps);
-        compare::<PagedKeyedArena<u64, 3, 2>>(&steps);
-        compare::<PagedKeyedArena<u64, 3, 7>>(&steps);
-        compare::<PagedKeyedArena<u64, 3, 128>>(&steps);
+        compare::<PagedKeyedArena<u64, 2, 1>>(&steps);
+        compare::<PagedKeyedArena<u64, 2, 2>>(&steps);
+        compare::<PagedKeyedArena<u64, 2, 7>>(&steps);
+        compare::<PagedKeyedArena<u64, 2, 128>>(&steps);
     }
 }
