@@ -3,7 +3,7 @@
 use petr_core::SelectorWord;
 
 /// 2D point in normalized integer space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Point2 {
     /// X coordinate.
     pub x: u32,
@@ -11,8 +11,11 @@ pub struct Point2 {
     pub y: u32,
 }
 
-/// Morton/Z-order helper.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Morton/Z-order helper: the bits of `x` at the even places and those of `y` at the odd ones.
+///
+/// All 64 bits are used, so every point has its own code and every code is a point. Codes are
+/// ordered along the Z curve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Morton2(pub u64);
 
 impl Morton2 {
@@ -23,6 +26,16 @@ impl Morton2 {
             out |= (((p.x as u64 >> i) & 1) << (2 * i)) | (((p.y as u64 >> i) & 1) << (2 * i + 1));
         }
         Self(out)
+    }
+
+    /// The point that [`encode`](Self::encode) makes this code of.
+    pub fn decode(self) -> Point2 {
+        let mut point = Point2 { x: 0, y: 0 };
+        for i in 0..32 {
+            point.x |= ((self.0 >> (2 * i)) as u32 & 1) << i;
+            point.y |= ((self.0 >> (2 * i + 1)) as u32 & 1) << i;
+        }
+        point
     }
 }
 
