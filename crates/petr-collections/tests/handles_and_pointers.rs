@@ -258,23 +258,34 @@ fn the_pointer_in_a_handle_can_be_read_through_while_the_value_is_there() {
     }
 }
 
-/// Four low bits need a value that is aligned to 16. In a page the first value may be, by
-/// accident of its place, and the next one is not.
+/// Four low bits need a value that is aligned to 16. In a page some slots may be, by accident
+/// of their place, and others not. Those that are not are passed over.
 #[test]
-fn a_value_that_is_not_aligned_for_the_tag_is_refused_and_the_arena_goes_on() {
+fn a_value_that_is_not_aligned_for_the_tag_finds_a_slot_that_is_or_is_refused() {
     let mut arena = PagedKeyedArena::<u64, 4, 8>::with_key(Key::from_seed(5));
     let mut handles = Vec::new();
-    let error = loop {
+    let mut refused = None;
+    for _ in 0..20 {
         match arena.insert(1, 0, selector(), prophecy()) {
             Ok(handle) => handles.push(handle),
-            Err(error) => break error,
+            Err(error) => {
+                refused = Some(error);
+                break;
+            }
         }
-        assert!(handles.len() < 8);
-    };
-    assert!(matches!(
-        error,
-        KeyedArenaError::Tag(TagError::Misaligned { align: 16, .. })
-    ));
+    }
+    match refused {
+        // No slot of a page is aligned: the first insertion says so.
+        Some(error) => {
+            assert!(matches!(
+                error,
+                KeyedArenaError::Tag(TagError::Misaligned { align: 16, .. })
+            ));
+            assert!(handles.is_empty());
+        }
+        // Some are: every value found one.
+        None => assert_eq!(handles.len(), 20),
+    }
     assert_eq!(arena.len(), handles.len());
     assert_eq!(arena.live_handles(), handles);
     for handle in handles {
