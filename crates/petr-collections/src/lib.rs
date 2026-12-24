@@ -15,6 +15,7 @@
 //!   the other: use [`KeyedArena::new_randomized`]. [`TaggedSlab`] has no key and compares only
 //!   index and generation.
 //! * Forged handles. The check word is not a cryptographic authentication.
+#![forbid(unsafe_code)]
 
 #[cfg(feature = "liaise")]
 mod diagnostics;
