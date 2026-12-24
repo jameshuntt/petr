@@ -40,6 +40,11 @@ static CELL_TABLE: [CellOp; 2] = [cell_mul, cell_nop];
 
 impl SparseMatrix {
     /// Multiply matrix by vector using prophecy-directed active/nop dispatch.
+    ///
+    /// The result has `rows` numbers. Left out are the cells with
+    /// [`skip_hint`](ProphecyBits::skip_hint), whatever their value, and the cells outside of
+    /// the result or of `x`. So an `x` that is shorter than `cols` is taken as if it ended in
+    /// zeros; it is not an error. Cells for one place add up.
     pub fn mul_vec_prophecy(&self, x: &[f64]) -> Vec<f64> {
         let mut y = vec![0.0; self.rows];
         for cell in &self.cells {
