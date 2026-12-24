@@ -58,7 +58,10 @@ pub enum ResourceError {
 
     /// A resource handle failed validation, or there can be no valid handle for the request: the
     /// operation takes nothing that a handle could stand for, or no handle can be made.
-    #[error("invalid resource handle")]
+    /// Releasing a handle twice is this error, until its slot is used again.
+    #[error(
+        "invalid resource handle: it was released, this manager did not issue it, or the request takes nothing that a handle could stand for"
+    )]
     InvalidHandle,
 
     /// The resource handle belongs to a different pool.
@@ -143,7 +146,7 @@ impl From<ResourceRefusal> for ResourceError {
 }
 
 /// Major resource type; maps naturally into the 4-bit trait field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResourceKind {
     /// RAM-backed chunk.
     Ram = 1,
@@ -156,7 +159,7 @@ pub enum ResourceKind {
 }
 
 /// Chunk class; maps naturally into the 4-bit implementation field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChunkClass {
     /// 4 KiB chunk.
     K4 = 1,
@@ -178,7 +181,7 @@ impl ChunkClass {
 }
 
 /// Resource operation; maps into the 8-bit function selector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResourceOp {
     /// Allocate chunks.
     Allocate = 1,
@@ -193,7 +196,7 @@ pub enum ResourceOp {
 }
 
 /// What a [`ResourceOp`] does to the chunks of a [`ResourceKind`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResourceEffect {
     /// Takes chunks out of the available ones. Fails if there are not enough.
     Acquire,
@@ -425,7 +428,7 @@ use petr_core::{Key, TagError};
 ///
 /// It is a plain value: copies all stand for the one allocation, and the first of them to be
 /// released ends it for the others. Dropping it does nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ResourceHandle<const LOW_BITS: usize = 4> {
     pool_id: u16,
     index: u32,
