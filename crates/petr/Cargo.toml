@@ -9,7 +9,7 @@ description = "Facade for PETR tagged-pointer, protection, dispatch, collection,
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 
 [dependencies]
 petr-core = { path = "../petr-core", version = "0.2.1" }

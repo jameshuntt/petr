@@ -1,0 +1,6 @@
+readme {
+  example "arena"
+  failure "arena"
+  limitation "It re-exports the crates of the family and has no behaviour of its own: each crate's README has its guarantees."
+  limitation "Reading through a pointer made from a word is undefined behavior."
+}
