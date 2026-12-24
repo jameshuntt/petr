@@ -5,7 +5,10 @@ use petr_dispatch::{DispatchResult, OpFrame, OperationTable};
 
 /// One Vec item plus selector/prophecy metadata.
 pub struct DispatchHandle<T, const LOW_BITS: usize> {
-    /// Pointer with low-bit state tag.
+    /// Pointer with low-bit state tag. The vector does not look at it.
+    ///
+    /// Reading through it is sound for as long as the vector lives: the vector never moves,
+    /// changes or removes a value.
     pub ptr: TaggedNonNull<T, LOW_BITS>,
     /// Trait/impl/function selector.
     pub selector: SelectorWord,

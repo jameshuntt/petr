@@ -38,7 +38,9 @@ If those fail, treat the failure as a hard correctness issue until proven otherw
 `TaggedVec`, `KeyedTaggedVec`, `DispatchVec` and `TaggedSlab` hand out the pointer itself, in a
 `TaggedNonNull` or `KeyedTaggedNonNull`. Reading through it is `unsafe`, and sound while the value is
 in the collection and nobody has borrowed it mutably since the pointer was taken. Writing through it
-is not sound for a `TaggedVec`. The other arenas hand out no pointers.
+is not sound for a `TaggedVec`. For the other three it is not promised: under Tree Borrows a
+pointer that has written is frozen by the next read through the collection, and the write after
+that is undefined behaviour. The other arenas hand out no pointers.
 
 ## Step 67I paged keyed arena
 
