@@ -232,3 +232,51 @@ fn any_word_reveals_to_an_aligned_address_or_an_error() {
         }
     }
 }
+
+/// A generator that gives one key every time is no generator. With 52 bits, two agree by chance
+/// once in a few thousand million million runs; three that agree with the first do not.
+#[test]
+fn random_keys_differ() {
+    let first = Key::<12>::random().mask();
+    let same = (0..8).filter(|_| Key::<12>::random().mask() == first);
+    assert!(same.count() < 3);
+    let first = KeyMaterial::<12>::random().key().mask();
+    assert_ne!(first, KeyMaterial::<12>::random().key().mask());
+}
+
+#[test]
+fn key_material_is_wiped_when_it_is_dropped() {
+    let mut material = core::mem::MaybeUninit::new(KeyMaterial::<4>::from_seed(9));
+    assert_eq!(size_of_val(&material), size_of::<usize>());
+    let place = material.as_mut_ptr();
+    // SAFETY: it was written above, is dropped once here and not used as key material again. Its
+    // memory is a number that stays readable.
+    let (before, after) = unsafe {
+        let before = place.cast::<usize>().read();
+        place.drop_in_place();
+        (before, place.cast::<usize>().read())
+    };
+    assert_eq!(before, Key::<4>::from_seed(9).mask());
+    assert_eq!(after, 0);
+}
+
+#[test]
+fn tagged_pointers_print_their_address_and_tags() {
+    let key = Key::<4>::from_seed(3);
+    let texts = [
+        format!("{:?}", TaggedNonNull::<u8, 4>::new(at(0xAB00), 11).unwrap()),
+        format!(
+            "{:?}",
+            SplitTaggedNonNull::<u8, 4>::new(at(0xAB00), 7, 11).unwrap()
+        ),
+        format!(
+            "{:?}",
+            KeyedTaggedNonNull::<u8, 4>::new(at(0xAB00), 11, key).unwrap()
+        ),
+    ];
+    for text in &texts {
+        assert!(text.contains("0xab00"), "{text}");
+    }
+    assert!(texts[0].contains("tag: 11"), "{}", texts[0]);
+    assert!(texts[1].contains("top: 7, low: 11"), "{}", texts[1]);
+}

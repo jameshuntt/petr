@@ -33,6 +33,7 @@ fn an_id_that_does_not_fit_is_cut_by_new_and_refused_by_try_new() {
         } else {
             assert_eq!(SelectorWord::try_new(id, 0, 7), refused);
             assert_eq!(SelectorWord::try_new(0, id, 7), refused);
+            assert_eq!(SelectorWord::try_new(15, id, 7), refused);
         }
     }
 }
