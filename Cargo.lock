@@ -762,6 +762,7 @@ dependencies = [
  "liaise",
  "petr-core",
  "serde",
+ "test-spec-contract",
  "thiserror",
  "toml",
 ]
