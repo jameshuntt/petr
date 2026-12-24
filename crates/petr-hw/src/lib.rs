@@ -50,5 +50,5 @@ pub use petr_protection::{ProtectionCapabilities, ProtectionError, ProtectionReq
 
 /// Compiles and runs the code in the README.
 #[cfg(doctest)]
-#[doc = include_str!("../README.md")]
+#[doc = include_str!("../GUIDE.md")]
 struct Readme;

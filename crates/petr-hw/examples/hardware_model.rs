@@ -1,3 +1,5 @@
+//! A tagged pointer signed and checked by the software models. It prints nothing.
+
 use std::ptr::NonNull;
 
 use petr_core::TaggedNonNull;

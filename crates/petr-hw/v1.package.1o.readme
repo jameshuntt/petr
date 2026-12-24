@@ -1,0 +1,14 @@
+readme {
+  example "hardware_model"
+  failure "wrong_modifier"
+  guarantee {
+    text "A software signature passes only with the key, the modifier and the tag it was made with."
+    test "tests/models.rs::a_software_signature_passes_only_as_it_was_made"
+  }
+  guarantee {
+    text "A handle of the tagging model is refused after a retag, also when the tag comes back."
+    test "tests/hardware.rs::mte_model_retagging_invalidates_stale_handles_even_when_tags_can_repeat"
+  }
+  limitation "It is an experiment. The native instructions are behind features and exist on AArch64 only."
+  limitation "The software models are for tests of a policy: they protect no memory."
+}
