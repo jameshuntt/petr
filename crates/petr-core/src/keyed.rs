@@ -192,12 +192,18 @@ impl<T, const LOW_BITS: usize> KeyedTaggedNonNull<T, LOW_BITS> {
 
     /// Reveal the clean pointer using `key`.
     ///
-    /// Prefer collection-owned deref paths that preserve original pointer provenance.
+    /// A value from [`new`](Self::new) knows its pointer: it gives that one back, or
+    /// [`TagError::KeyRevealFailed`] if `key` is not the one it was made with. A value from
+    /// [`from_stored_word`](Self::from_stored_word) has nothing to compare with. It gives a
+    /// pointer that has only an address, and with a wrong key a wrong one.
     pub fn reveal(self, key: Key<LOW_BITS>) -> TagResult<NonNull<T>> {
         let addr = self.reveal_addr(key)?;
-        match self.provenance {
-            Some(ptr) if ptr.as_ptr() as usize == addr => return Ok(ptr),
-            _ => {}
+        if let Some(ptr) = self.provenance {
+            return if ptr.as_ptr() as usize == addr {
+                Ok(ptr)
+            } else {
+                Err(TagError::KeyRevealFailed)
+            };
         }
         let raw = ptr::without_provenance_mut::<T>(addr);
         NonNull::new(raw).ok_or(TagError::NullAddress)
