@@ -885,6 +885,16 @@ pub struct AdmittedHandler<const LOW_BITS: usize> {
     pub resource: Option<ResourceHandle<LOW_BITS>>,
 }
 
+/// What one admission gave out: a CPU for each admitted handler, its chunks, and its authority.
+///
+/// It borrows the manager for as long as it lives. Its destructor revokes every authority that
+/// is still active and gives back the chunks of every handler that did not finish. That holds
+/// when the plan is dropped by a panic too.
+///
+/// A plan that is never dropped (`std::mem::forget`, a cycle of `Rc`) gives nothing back: the
+/// manager is free again, the chunks stay taken for the life of the manager, and the
+/// authorities stay active for ever. The copy of a handle in [`AdmittedHandler::resource`] is
+/// then the only way to release the chunks.
 pub struct AdmittedPlan<'a, const LOW_BITS: usize> {
     tick: Tick,
     epoch: AdmissionEpoch,
@@ -909,8 +919,8 @@ impl<'a, const LOW_BITS: usize> AdmittedPlan<'a, LOW_BITS> {
 
     /// Borrow a lifetime-bound controller for one admitted handler.
     ///
-    /// A handler that has finished has one too, to look at. Its authority says so; its `run_scoped`
-    /// does not ask, that of the plan does.
+    /// A handler that has finished has one too, to look at: [`HandlerLease::is_active`] says so. To
+    /// run or pin it, take [`active_lease`](Self::active_lease).
     pub fn lease(&self, id: u32) -> Result<HandlerLease<'_, LOW_BITS>, ExecutionError> {
         let handler = self.handler(id).ok_or(ExecutionError::UnknownHandler(id))?;
         let state = self
@@ -1007,15 +1017,13 @@ impl<'a, const LOW_BITS: usize> AdmittedPlan<'a, LOW_BITS> {
     }
 
     /// The lease of a handler that has not finished, or [`ExecutionError::AuthorityTerminal`].
-    fn active_lease(&self, id: u32) -> Result<HandlerLease<'_, LOW_BITS>, ExecutionError> {
+    ///
+    /// A lease borrows the plan, and only the plan can finish a handler, so the handler stays
+    /// active for as long as the lease lives.
+    pub fn active_lease(&self, id: u32) -> Result<HandlerLease<'_, LOW_BITS>, ExecutionError> {
         let lease = self.lease(id)?;
-        match lease.authority.status() {
-            ExecutionAuthorityStatus::Active => Ok(lease),
-            status => Err(ExecutionError::AuthorityTerminal {
-                handler_id: id,
-                status,
-            }),
-        }
+        lease.active()?;
+        Ok(lease)
     }
 
     /// Pin the calling thread to the CPU of a handler. One that was completed, cancelled or revoked
@@ -1094,11 +1102,36 @@ impl<const LOW_BITS: usize> HandlerLease<'_, LOW_BITS> {
         }
     }
 
+    /// Whether the handler has not been completed, cancelled or revoked.
+    ///
+    /// [`pin_current`](Self::pin_current) and [`run_bound_scoped`](Self::run_bound_scoped) refuse
+    /// a handler that has finished. [`run_scoped`](Self::run_scoped) and
+    /// [`run_scoped_with_config`](Self::run_scoped_with_config) return a report and cannot: ask
+    /// here first, or take the lease from [`AdmittedPlan::active_lease`].
+    pub fn is_active(&self) -> bool {
+        self.authority.is_active()
+    }
+
+    fn active(&self) -> Result<(), ExecutionError> {
+        match self.authority.status() {
+            ExecutionAuthorityStatus::Active => Ok(()),
+            status => Err(ExecutionError::AuthorityTerminal {
+                handler_id: self.handler.id,
+                status,
+            }),
+        }
+    }
+
+    /// Pin the calling thread to the CPU of the handler, or [`ExecutionError::AuthorityTerminal`]
+    /// if the handler has finished.
     pub fn pin_current(&self) -> Result<(), ExecutionError> {
+        self.active()?;
         pin_current(self.handler.cpu)?;
         Ok(())
     }
 
+    /// Run a scope for the handler. Does not ask whether the handler has finished, in which
+    /// case its chunks went back already: see [`is_active`](Self::is_active).
     pub fn run_scoped<'env, R>(
         &self,
         env: &'env mut R,
@@ -1107,6 +1140,8 @@ impl<const LOW_BITS: usize> HandlerLease<'_, LOW_BITS> {
         self.run_scoped_with_config(env, self.scheduler_config(), build)
     }
 
+    /// As [`run_scoped`](Self::run_scoped), with a configuration of the caller. Its
+    /// `default_qos` is replaced by that of the handler. Does not ask either.
     pub fn run_scoped_with_config<'env, R>(
         &self,
         env: &'env mut R,
@@ -1121,7 +1156,8 @@ impl<const LOW_BITS: usize> HandlerLease<'_, LOW_BITS> {
 
     /// Pin the calling thread, then execute a structured scope on that thread.
     /// Pinning remains optional: without the affinity feature this returns an
-    /// explicit `PinningUnsupported` error rather than changing normal behavior.
+    /// explicit `PinningUnsupported` error rather than changing normal behavior. A handler that has
+    /// finished is [`ExecutionError::AuthorityTerminal`], and `build` is not called.
     pub fn run_bound_scoped<'env, R>(
         &self,
         env: &'env mut R,
