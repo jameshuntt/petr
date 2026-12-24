@@ -3,8 +3,8 @@
 
 use petr_dispatch::{
     ChainProgram, ChainStep, DenseOpArg, DispatchError, OpArg, OpFrame, OperationTable,
-    dense_acc_add, dense_acc_mul, op_acc_add, op_acc_mul, op_octal_add, op_octal_multiply,
-    op_octet_add, op_octet_encode, parse_selector, table_from_toml,
+    SelectorPermutation, dense_acc_add, dense_acc_mul, op_acc_add, op_acc_mul, op_octal_add,
+    op_octal_multiply, op_octet_add, op_octet_encode, parse_selector, table_from_toml,
 };
 
 const EDGES: [i64; 11] = [
@@ -272,5 +272,67 @@ fn a_long_chain_without_a_cycle_is_not_taken_for_one() {
     assert_eq!(
         empty.run(&table, 0, OpFrame::acc(0)),
         Err(DispatchError::InvalidContinuation(0))
+    );
+}
+
+/// Each step of a cycle runs, up to the guard: the step after 64, or after four times the chain.
+#[test]
+fn a_cycle_is_stopped_where_the_guard_says() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let mut table = OperationTable::new();
+    let counting = |frame, _: &OpArg| {
+        RUNS.fetch_add(1, Ordering::Relaxed);
+        Ok(frame)
+    };
+    table.register(1, "count", counting, OpArg::default());
+    for (length, runs) in [(1, 65), (16, 65), (17, 69), (100, 401)] {
+        let mut chain = ChainProgram::new();
+        for at in 0..length {
+            chain.push(step(1, Some((at + 1) % length)));
+        }
+        RUNS.store(0, Ordering::Relaxed);
+        assert!(chain.run(&table, 0, OpFrame::acc(0)).is_err());
+        assert_eq!(RUNS.load(Ordering::Relaxed), runs, "{length}");
+    }
+}
+
+/// Programs are stored with shuffled selectors, so a seed has to keep its permutation. Written
+/// out once more here, with a list from which one is drawn after the other.
+#[test]
+fn a_seed_keeps_its_permutation() {
+    for seed in [1u64, 2, 0xDEAD_BEEF, u64::MAX] {
+        let mut order: Vec<u8> = (0..=255).collect();
+        let mut state = seed;
+        for last in (1..256u64).rev() {
+            for shift in [(13, true), (7, false), (17, true)] {
+                let (by, left) = shift;
+                state ^= if left { state << by } else { state >> by };
+            }
+            // Where `usize` has 32 bits, only so many of the state are used.
+            let drawn = state as usize % (last as usize + 1);
+            order.swap(last as usize, drawn);
+        }
+        let permutation = SelectorPermutation::from_seed(seed);
+        for (logical, physical) in order.into_iter().enumerate() {
+            assert_eq!(permutation.encode(logical as u8), physical, "seed {seed}");
+        }
+    }
+    let rotation = SelectorPermutation::from_seed(0);
+    for logical in 0..=u8::MAX {
+        assert_eq!(rotation.encode(logical), logical.wrapping_add(1));
+    }
+}
+
+#[test]
+fn a_selector_word_is_registered_by_its_function_byte() {
+    let mut table = OperationTable::new();
+    let word = petr_core::SelectorWord::new(3, 4, 0x55);
+    table.register_word(word, "add", op_acc_add, OpArg::n(2));
+    assert_eq!(table.execute(0x55, OpFrame::acc(1)), Ok(OpFrame::acc(3)));
+    let other = petr_core::SelectorWord::new(1, 1, 0x55);
+    assert_eq!(
+        table.execute_word(other, OpFrame::acc(1)),
+        Ok(OpFrame::acc(3))
     );
 }
