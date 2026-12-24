@@ -290,6 +290,7 @@ pub enum MissedWindowPolicy {
     Error,
 }
 
+/// What one step did. A count that does not fit is `usize::MAX`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct StepReport {
     pub evaluated_slots: usize,
@@ -373,13 +374,13 @@ impl CyclicExecutive {
             hook(TraceEventKind::MissedWindow, tick, "missed_window");
         }
         match self.missed_policy {
-            MissedWindowPolicy::Skip => Ok(self.eval_one(tick, missed as usize)),
+            MissedWindowPolicy::Skip => Ok(self.eval_one(tick, count(missed))),
             MissedWindowPolicy::Error => Err(TemporalError::MissedSlots {
                 expected: self.last_processed_slot.unwrap_or(0).saturating_add(1),
                 observed: tick.slot_index,
             }),
             MissedWindowPolicy::Replay { max_slots } => {
-                if missed as usize > max_slots {
+                if count(missed) > max_slots {
                     return Err(TemporalError::MissedSlots {
                         expected: self.last_processed_slot.unwrap_or(0).saturating_add(1),
                         observed: tick.slot_index,
@@ -392,7 +393,7 @@ impl CyclicExecutive {
                 let mut report = StepReport {
                     evaluated_slots: 0,
                     fired_tasks: 0,
-                    missed_slots: missed as usize,
+                    missed_slots: count(missed),
                 };
                 for slot in first..=tick.slot_index {
                     let elapsed = duration_mul(self.clock.slot_duration(), slot);
@@ -400,7 +401,6 @@ impl CyclicExecutive {
                     report.evaluated_slots += r.evaluated_slots;
                     report.fired_tasks += r.fired_tasks;
                 }
-                report.missed_slots = missed as usize;
                 Ok(report)
             }
         }
@@ -443,9 +443,19 @@ impl CyclicExecutive {
     }
 }
 
+/// A number of slots as a count: where it does not fit, the largest one.
+fn count(slots: u128) -> usize {
+    usize::try_from(slots).unwrap_or(usize::MAX)
+}
+
+/// When slot `n` begins. At most `Duration::MAX`.
 fn duration_mul(slot: Duration, n: u128) -> Duration {
-    let nanos = slot.as_nanos().saturating_mul(n).min(u64::MAX as u128);
-    Duration::from_nanos(nanos as u64)
+    const NANOS: u128 = 1_000_000_000;
+    let nanos = slot.as_nanos().saturating_mul(n);
+    match u64::try_from(nanos / NANOS) {
+        Ok(seconds) => Duration::new(seconds, (nanos % NANOS) as u32),
+        Err(_) => Duration::MAX,
+    }
 }
 
 #[derive(Debug)]
