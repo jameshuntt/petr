@@ -1,6 +1,9 @@
 use crate::{TagError, TagResult};
 
 /// A modulo/residual validation rule for clean addresses or words.
+///
+/// [`new`](Self::new) checks the two numbers. With the fields written directly, a `modulus` of
+/// zero makes [`check`](Self::check) and [`residue_of`](Self::residue_of) panic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResidualClass {
     /// Modulus used for validation.
@@ -41,6 +44,9 @@ pub struct ResidualRouter {
 
 impl ResidualRouter {
     /// Create a router with `modulus` slots initialized to zero.
+    ///
+    /// The table has one byte for each residue and is allocated here. As with `vec![0; n]`, a
+    /// modulus over `isize::MAX` panics and one that memory has no room for aborts.
     pub fn new(modulus: usize) -> TagResult<Self> {
         if modulus == 0 {
             return Err(TagError::ZeroModulus);

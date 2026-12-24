@@ -32,6 +32,10 @@ impl ProphecyBits {
     }
 
     /// Unpack from one byte.
+    ///
+    /// Every byte gives something. [`pack`](Self::pack) makes 80 of them; in the others the top
+    /// bit is ignored and an unknown lane is [`PortHint::Integer`]. To notice such a byte,
+    /// compare `unpack(byte).pack()` with it.
     pub const fn unpack(byte: u8) -> Self {
         let lane = (byte >> 4) & 0x07;
         Self {

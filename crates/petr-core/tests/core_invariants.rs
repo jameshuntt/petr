@@ -52,7 +52,7 @@ fn low_tag_validation_accepts_exact_range_and_rejects_overflow() {
 
 #[test]
 fn clean_word_and_low_tag_partition_the_word_without_overlap() {
-    const WORDS: &[usize] = &[0x0, 0x1, 0x7, 0x8, 0x1234_5678, 0xFFFF_FFFF_FFFF_FFFFusize];
+    const WORDS: &[usize] = &[0x0, 0x1, 0x7, 0x8, 0x1234_5678, usize::MAX];
 
     for &word in WORDS {
         let clean = LowTagLayout::<3>::clean_word(word);

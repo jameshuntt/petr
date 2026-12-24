@@ -17,17 +17,17 @@ impl AtomicTaggedWord {
         }
     }
 
-    /// Load the word.
+    /// Load the word. Panics for `Release` and `AcqRel`, as [`AtomicUsize::load`] does.
     pub fn load(&self, ordering: Ordering) -> usize {
         self.word.load(ordering)
     }
 
-    /// Store the word.
+    /// Store the word. Panics for `Acquire` and `AcqRel`, as [`AtomicUsize::store`] does.
     pub fn store(&self, word: usize, ordering: Ordering) {
         self.word.store(word, ordering);
     }
 
-    /// Compare-and-exchange the word.
+    /// Compare-and-exchange the word. Panics if `failure` is `Release` or `AcqRel`.
     pub fn compare_exchange(
         &self,
         current: usize,
