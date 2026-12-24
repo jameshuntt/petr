@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::{
     op_acc_add, op_acc_mul, op_add_prefix, op_add_suffix, op_nop, op_octal_add,
     op_octal_multiply, op_octet_add, op_octet_encode, DispatchError, DispatchResult, OpArg,
-    OperationTable,
+    OperationTable, builtins::digits_arg,
 };
 
 /// Top-level operation TOML config.
@@ -66,15 +66,18 @@ pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTab
             }
             "octal_multiply" => {
                 let n = op.multiplier.ok_or_else(|| DispatchError::MissingParam { op: name.clone(), param: "multiplier" })?;
+                check_digits_arg(&name, "multiplier", n)?;
                 table.register(selector, name, op_octal_multiply, OpArg::n(n));
             }
             "octal_add" => {
                 let n = op.value.ok_or_else(|| DispatchError::MissingParam { op: name.clone(), param: "value" })?;
+                check_digits_arg(&name, "value", n)?;
                 table.register(selector, name, op_octal_add, OpArg::n(n));
             }
             "octet_encode" => table.register(selector, name, op_octet_encode, OpArg::default()),
             "octet_add" => {
                 let n = op.value.ok_or_else(|| DispatchError::MissingParam { op: name.clone(), param: "value" })?;
+                check_digits_arg(&name, "value", n)?;
                 table.register(selector, name, op_octet_add, OpArg::n(n));
             }
             "acc_add" => table.register(selector, name, op_acc_add, OpArg::n(op.value.unwrap_or(1))),
@@ -83,4 +86,13 @@ pub fn table_from_config(config: OperationConfig) -> DispatchResult<OperationTab
         }
     }
     Ok(table)
+}
+
+/// The operations on digits take a number of 32 bits without a sign.
+fn check_digits_arg(op: &str, param: &str, n: i64) -> DispatchResult<()> {
+    digits_arg(n).map(drop).map_err(|_| {
+        DispatchError::InvalidInput(format!(
+            "`{param} = {n}` for operation `{op}` is not from 0 to 2^32 - 1"
+        ))
+    })
 }

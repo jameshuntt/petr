@@ -1,7 +1,8 @@
 //! Numbers at the limits of the operations, and configurations with mistakes in them.
 
 use petr_dispatch::{
-    DenseOpArg, DispatchError, OpArg, OpFrame, dense_acc_add, dense_acc_mul, op_acc_add, op_acc_mul,
+    DenseOpArg, DispatchError, OpArg, OpFrame, dense_acc_add, dense_acc_mul, op_acc_add,
+    op_acc_mul, op_octal_add, op_octal_multiply, op_octet_add, table_from_toml,
 };
 
 const EDGES: [i64; 11] = [
@@ -51,6 +52,55 @@ fn accumulator_arithmetic_is_exact_or_refused() {
                         assert!(text.contains(&n.to_string()), "{text}");
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The digits hold 32 bits without a sign. An argument that is no such number was cut to one:
+/// adding -1 added 4294967295, and adding 2^32 + 1 added one.
+#[test]
+fn an_argument_of_a_digit_operation_has_to_fit_32_bits() {
+    for n in EDGES {
+        let results = [
+            op_octal_add(OpFrame::text("17"), &OpArg::n(n)),
+            op_octal_multiply(OpFrame::text("17"), &OpArg::n(n)),
+            op_octet_add(OpFrame::text("F"), &OpArg::n(n)),
+        ];
+        let expected = [
+            format!("{:o}", 15 + i128::from(n)),
+            format!("{:o}", 15 * i128::from(n)),
+            format!("{:X}", 15 + i128::from(n)),
+        ];
+        for (result, text) in results.into_iter().zip(expected) {
+            if (0..=i64::from(u32::MAX)).contains(&n) {
+                assert_eq!(result, Ok(OpFrame::text(text)), "{n}");
+            } else {
+                assert!(refused(result).contains(&n.to_string()), "{n}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_number_that_the_operation_cannot_use_is_refused_when_loading() {
+    for (kind, param) in [
+        ("octal_add", "value"),
+        ("octet_add", "value"),
+        ("octal_multiply", "multiplier"),
+    ] {
+        let load = |n: i64| {
+            table_from_toml(&format!(
+                "[operations]\n\"1\" = {{ type = \"{kind}\", {param} = {n} }}\n"
+            ))
+        };
+        for n in [0, 1, i64::from(u32::MAX)] {
+            assert!(load(n).unwrap().contains(1), "{kind} {n}");
+        }
+        for n in [-1, i64::from(u32::MAX) + 1, i64::MIN, i64::MAX] {
+            let text = load(n).unwrap_err().to_string();
+            for part in [kind, param, &n.to_string()] {
+                assert!(text.contains(part), "{part} is not in: {text}");
             }
         }
     }

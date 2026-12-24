@@ -15,6 +15,13 @@ pub fn op_add_suffix(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame>
     Ok(frame)
 }
 
+/// The argument of an operation on digits.
+pub(crate) fn digits_arg(n: i64) -> DispatchResult<u32> {
+    u32::try_from(n).map_err(|_| {
+        DispatchError::InvalidInput(format!("the argument {n} is not from 0 to 2^32 - 1"))
+    })
+}
+
 pub(crate) fn checked_add(acc: i64, n: i64) -> DispatchResult<i64> {
     acc.checked_add(n)
         .ok_or_else(|| DispatchError::InvalidInput(format!("{acc} + {n} does not fit in an i64")))
@@ -43,7 +50,7 @@ pub fn op_octal_multiply(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFr
         return Err(DispatchError::InvalidInput(frame.text));
     }
     let value = u32::from_str_radix(&frame.text, 8).map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:o}", value.saturating_mul(arg.n as u32));
+    frame.text = format!("{:o}", value.saturating_mul(digits_arg(arg.n)?));
     Ok(frame)
 }
 
@@ -53,7 +60,7 @@ pub fn op_octal_add(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> 
         return Err(DispatchError::InvalidInput(frame.text));
     }
     let value = u32::from_str_radix(&frame.text, 8).map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:o}", value.saturating_add(arg.n as u32));
+    frame.text = format!("{:o}", value.saturating_add(digits_arg(arg.n)?));
     Ok(frame)
 }
 
@@ -73,7 +80,7 @@ pub fn op_octet_add(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> 
         return Err(DispatchError::InvalidInput(frame.text));
     }
     let value = u32::from_str_radix(&frame.text, 16).map_err(|_| DispatchError::InvalidInput(frame.text.clone()))?;
-    frame.text = format!("{:X}", value.saturating_add(arg.n as u32));
+    frame.text = format!("{:X}", value.saturating_add(digits_arg(arg.n)?));
     Ok(frame)
 }
 

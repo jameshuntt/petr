@@ -23,6 +23,9 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
   `KeyedTaggedNonNull` the masked word and the address, which together give it.
 - `petr-dispatch`: adding to and multiplying the accumulator panicked on overflow in a debug build and
   wrapped around in a release build. It is `InvalidInput` now, also in the dense table.
+- `petr-dispatch`: a number of an octal or octet operation that is negative or over 32 bits was cut to
+  32 bits: adding -1 added 4294967295. It is `InvalidInput` now, when a configuration is loaded and
+  when the operation runs.
 
 ## 0.1.1 (2026-12-23)
 
