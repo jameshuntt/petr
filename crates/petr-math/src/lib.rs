@@ -1,4 +1,5 @@
 //! Matrix/math demos using selector-style active/nop dispatch.
+#![forbid(unsafe_code)]
 
 use petr_core::{PortHint, ProphecyBits};
 

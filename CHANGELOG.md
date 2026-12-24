@@ -81,6 +81,18 @@
 - `petr-core`, `petr-temporal`: tagged pointers and temporal handles can be printed whatever the value is.
 - `petr-resource`: handles, kinds, classes, operations and effects can be hashed.
 - `petr-affinity`: `CpuId` has `Display`.
+- The published packages carry this changelog: `CHANGELOG.md` in each package folder is a link to
+  this file, and cargo packs its text.
+- `petr-collections`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr-dispatch`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr-math`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr-resource`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr-spatial`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr-hw`: `SoftwarePac` has `Debug`.
+- `petr-temporal`: `PhaseTask` and `CyclicExecutive` have `Debug`: everything but the closures.
+- `petr`: A test of the facade: every crate is under its module, and the core at the root is the
+  same.
 
 ### Changed
 

@@ -1,5 +1,6 @@
 //! Selector-driven operation dispatch, TOML configuration, shuffled bytecode maps,
 //! and continuation-style programs.
+#![forbid(unsafe_code)]
 
 pub mod builtins;
 pub mod chain;

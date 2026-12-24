@@ -5,6 +5,7 @@
 //! [`protection`], [`temporal`], [`affinity`], [`execution`], [`math`], and [`spatial`].
 //! With feature `hardware-experiments`, [`hw`] exposes optional PAC/MTE adapters.
 //! The core items are also re-exported at the top level.
+#![forbid(unsafe_code)]
 
 pub use petr_affinity as affinity;
 pub use petr_collections as collections;

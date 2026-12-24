@@ -277,6 +277,19 @@ pub struct PhaseTask {
     last_fired_slot: Option<u128>,
     body: TaskBody,
 }
+/// Everything but the body, which is a closure.
+impl std::fmt::Debug for PhaseTask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PhaseTask")
+            .field("name", &self.name)
+            .field("phase", &self.phase)
+            .field("every_cycles", &self.every_cycles)
+            .field("cycle_offset", &self.cycle_offset)
+            .field("last_fired_slot", &self.last_fired_slot)
+            .finish_non_exhaustive()
+    }
+}
+
 impl PhaseTask {
     pub fn every_cycle(
         name: &'static str,
@@ -368,6 +381,20 @@ pub struct CyclicExecutive {
     last_processed_slot: Option<u128>,
     last_phase: Option<PhaseId>,
     on_trace: Option<TraceHook>,
+}
+
+/// Everything but the trace hook, which is a closure.
+impl std::fmt::Debug for CyclicExecutive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CyclicExecutive")
+            .field("clock", &self.clock)
+            .field("tasks", &self.tasks)
+            .field("idle_strategy", &self.idle_strategy)
+            .field("missed_policy", &self.missed_policy)
+            .field("last_processed_slot", &self.last_processed_slot)
+            .field("last_phase", &self.last_phase)
+            .finish_non_exhaustive()
+    }
 }
 
 impl CyclicExecutive {

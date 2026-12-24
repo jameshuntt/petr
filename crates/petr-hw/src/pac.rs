@@ -114,6 +114,7 @@ impl<T, const LOW_BITS: usize> SoftwarePacToken<T, LOW_BITS> {
     }
 }
 
+#[derive(Debug)]
 pub struct SoftwarePac;
 
 impl SoftwarePac {

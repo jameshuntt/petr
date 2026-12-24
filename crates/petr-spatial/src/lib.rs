@@ -1,4 +1,5 @@
 //! Spatial routing examples: arithmetic quadrant routing and Morton codes.
+#![forbid(unsafe_code)]
 
 use petr_core::SelectorWord;
 
