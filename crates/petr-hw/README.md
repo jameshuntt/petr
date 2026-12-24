@@ -1,81 +1,151 @@
+<!-- readme 1: written by `crate-package-standard readme generate --write`; change what it is made from, not this file -->
 # petr-hw
 
-Pointer authentication (PAC) and memory tagging (MTE) for petr pointers: software models that run
-anywhere, and experimental native instructions for AArch64.
+Experimental hardware-backed pointer hardening for PETR.
+
+| | |
+| --- | --- |
+| Kind | library |
+| Version | 0.2.1 |
+| Minimum Rust | 1.85 |
+| `no_std` | no |
+| Unsafe code | `unsafe` is written 30 times, in `src/mte.rs`, `src/pac.rs` |
+| Dependencies | `petr-core`, `petr-protection`, `thiserror` |
+| Categories | data-structures, memory-management |
+| Documentation | <https://docs.rs/petr-hw> |
+
+## Use
 
 ```toml
 [dependencies]
-petr-hw = "0.2"
-petr-core = "0.2"
+petr-hw = "0.2.1"
 ```
 
-## Smallest use
+## Example
+
+`examples/hardware_model.rs`:
 
 ```rust
+//! A tagged pointer signed and checked by the software models. It prints nothing.
+
+use std::ptr::NonNull;
+
 use petr_core::TaggedNonNull;
-use petr_hw::{PacModifier, SoftwarePac, SoftwarePacKey};
+use petr_hw::{MteAllocation, MteTag, PacModifier, SoftwarePac, SoftwarePacKey};
 
 #[repr(align(16))]
 struct Record(u64);
 
-let mut record = Record(42);
-let pointer = TaggedNonNull::<Record, 4>::from_mut(&mut record, 3)?;
-let key = SoftwarePacKey::from_seed(7);
-let token = SoftwarePac::sign(pointer, PacModifier::new(1), key);
-assert_eq!(SoftwarePac::authenticate(token, PacModifier::new(1), key)?, pointer.clean());
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn main() {
+    let mut record = Record(42);
+    let tagged = TaggedNonNull::<Record, 4>::new(NonNull::from(&mut record), 3).unwrap();
+
+    let modifier = PacModifier::from_components(3, 1, 0);
+    let pac = SoftwarePac::sign(tagged, modifier, SoftwarePacKey::from_seed(7));
+    let _ = SoftwarePac::authenticate(pac, modifier, SoftwarePacKey::from_seed(7)).unwrap();
+
+    let mte = MteAllocation::new(tagged, MteTag::new(9).unwrap());
+    let _ = mte.validate(mte.issue()).unwrap();
+
+    assert_eq!(record.0, 42);
+}
 ```
 
-## When something is wrong
+## What it refuses
+
+`examples/wrong_modifier.rs`:
 
 ```rust
-# use petr_core::TaggedNonNull;
-# use petr_hw::{MteAllocation, MteTag, PacModifier, SoftwarePac, SoftwarePacKey};
-# #[repr(align(16))]
-# struct Record(u64);
-# let mut record = Record(42);
-# let pointer = TaggedNonNull::<Record, 4>::from_mut(&mut record, 3)?;
-# let key = SoftwarePacKey::from_seed(7);
-let token = SoftwarePac::sign(pointer, PacModifier::new(1), key);
-let refused = SoftwarePac::authenticate(token, PacModifier::new(2), key).unwrap_err();
-assert_eq!(refused.to_string(), "pointer authentication failed");
+//! A pointer signed for one use and presented for another.
+//!
+//! `cargo run --example wrong_modifier`
 
-let mut allocation = MteAllocation::new(pointer, MteTag::new(9)?);
-let handle = allocation.issue();
-allocation.retag(MteTag::new(4)?)?;
-assert_eq!(
-    allocation.validate(handle).unwrap_err().to_string(),
-    "MTE model handle belongs to an expired allocation generation",
-);
-# Ok::<(), Box<dyn std::error::Error>>(())
+use petr_core::TaggedNonNull;
+use petr_hw::{PacModifier, SoftwarePac, SoftwarePacKey};
+
+#[repr(align(16))]
+struct Record(#[allow(dead_code)] u64);
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut record = Record(42);
+    let pointer = TaggedNonNull::<Record, 4>::from_mut(&mut record, 3)?;
+    let key = SoftwarePacKey::from_seed(7);
+
+    let token = SoftwarePac::sign(pointer, PacModifier::new(1), key);
+    let same = SoftwarePac::authenticate(token, PacModifier::new(1), key)?;
+    println!("the same use: {}", same == pointer.clean());
+    if let Err(refused) = SoftwarePac::authenticate(token, PacModifier::new(2), key) {
+        println!("another use: {refused}");
+    }
+    Ok(())
+}
 ```
 
-## The native side
+`cargo run --example wrong_modifier` prints:
 
-| Feature | Target | Has been |
-| --- | --- | --- |
-| `aarch64-pac` | AArch64 | compiled for Linux and macOS; run on macOS, where the system leaves the key off |
-| `aarch64-mte` | Linux on AArch64 | compiled only |
-
-Being compiled in says nothing about the machine. `native_pac_active()` signs something and looks
-whether it changed; `NativePacToken::sign` is `NativeUnavailable` where it did not. For MTE the
-caller answers for the processor, the kernel and the mapping: those functions are `unsafe`.
-
-## Limits
-
-- The software models are for policies and tests. They are not cryptography.
-- A model does not follow memory: free it, and a new allocation at the same address starts again
-  at generation 1.
+```text
+the same use: true
+another use: pointer authentication failed
+```
 
 ## Features
 
-`aarch64-pac` and `aarch64-mte` as above. `liaise`: diagnostic codes `PTHW0001` to `PTHW0017` for
-`PacError` and `MteError`.
+| Feature | Turns on |
+| --- | --- |
+| `aarch64-mte` |  |
+| `aarch64-pac` |  |
+| `liaise` | the dependency `liaise` |
 
-## Rust version
+## Public items
 
-1.85.
+| Kind | Names |
+| --- | --- |
+| Modules | `capability`, `compatibility`, `mte`, `pac` |
+| Structs | `MteAllocation`, `MteHandle`, `MteTag`, `NativePacToken`, `PacModifier`, `ProtectionCapabilities`, `SoftwarePac`, `SoftwarePacKey`, `SoftwarePacToken`, `SplitHardwareView` |
+| Enums | `MteError`, `PacError`, `ProtectionBackend`, `ProtectionError`, `ProtectionRequirement` |
+| Functions | `backend_capabilities`, `enable_mte_enforcement_sync`, `hardware_base`, `insert_random_tag`, `native_mte_compiled`, `native_pac_active`, `native_pac_compiled`, `require_backend`, `set_mem_tag`, `split_hardware_view`, `tag_range`, `tag_range_fast` |
+| Constants and statics | `MTE_GRANULE_SIZE` |
+| Besides these | what `debug_without_bound!` writes, which is not read |
+
+## Errors
+
+| Type | Variants |
+| --- | --- |
+| `MteError` | `InvalidTag`, `WrongAllocation`, `TagMismatch`, `ExpiredGeneration`, `NativeUnavailable`, `MisalignedRange`, `Enforcement` |
+| `PacError` | `NativeUnavailable`, `AuthenticationFailed` |
+| `ProtectionError` | `Unsupported` |
+
+## Diagnostic codes
+
+| Code | Message or slug |
+| --- | --- |
+| `PTHW0001` | native-pac-unavailable |
+| `PTHW0002` | authentication-failed |
+| `PTHW0011` | invalid-tag |
+| `PTHW0012` | wrong-allocation |
+| `PTHW0013` | tag-mismatch |
+| `PTHW0014` | expired-generation |
+| `PTHW0015` | native-mte-unavailable |
+| `PTHW0016` | misaligned-range |
+| `PTHW0017` | enforcement |
+
+## Guarantees
+
+| Guarantee | Held by |
+| --- | --- |
+| A software signature passes only with the key, the modifier and the tag it was made with. | `tests/models.rs::a_software_signature_passes_only_as_it_was_made` |
+| A handle of the tagging model is refused after a retag, also when the tag comes back. | `tests/hardware.rs::mte_model_retagging_invalidates_stale_handles_even_when_tags_can_repeat` |
+
+## Limitations
+
+- It is an experiment. The native instructions are behind features and exist on AArch64 only.
+- The software models are for tests of a policy: they protect no memory.
+
+## Documents
+
+- [CHANGELOG.md](CHANGELOG.md)
+- [GUIDE.md](GUIDE.md): Guide to petr-hw
 
 ## License
 
-MIT or Apache-2.0, at your option.
+MIT OR Apache-2.0: [LICENSE-APACHE](LICENSE-APACHE), [LICENSE-MIT](LICENSE-MIT)

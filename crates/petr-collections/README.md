@@ -1,93 +1,123 @@
+<!-- readme 1: written by `crate-package-standard readme generate --write`; change what it is made from, not this file -->
 # petr-collections
 
-Arenas whose handles are checked. A handle is a small copyable value with an index, a generation
-and a masked check word. The arena compares all of it before it gives a reference, so a handle to
-a removed value is an error and never another value.
+Collections that store tagged/keyed/selector-bearing handles.
+
+| | |
+| --- | --- |
+| Kind | library |
+| Version | 0.2.1 |
+| Minimum Rust | 1.88 |
+| `no_std` | no |
+| Unsafe code | forbidden: `#![forbid(unsafe_code)]` |
+| Dependencies | `petr-core`, `petr-dispatch`, `thiserror` |
+| Categories | data-structures, memory-management |
+| Documentation | <https://docs.rs/petr-collections> |
+
+## Use
 
 ```toml
 [dependencies]
-petr-collections = "0.2"
-petr-core = "0.2"
+petr-collections = "0.2.1"
 ```
 
-## Smallest use
+## Example
+
+`examples/stale_handle.rs`:
 
 ```rust
-use petr_collections::{KeyedArena, KeyedArenaError};
+//! A handle after its value was removed, and after its place was used again.
+//!
+//! `cargo run --example stale_handle`
+
+use petr_collections::KeyedArena;
 use petr_core::{ProphecyBits, SelectorWord};
 
-// No tag bits, so any type will do. The selector and the prophecy bits are metadata that the
-// handle carries; here they are empty.
-let mut arena = KeyedArena::<String, 0>::new_randomized();
-let (selector, prophecy) = (SelectorWord::new(0, 0, 0), ProphecyBits::unpack(0));
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Metadata that a handle carries; here it is empty.
+    let (selector, prophecy) = (SelectorWord::new(0, 0, 0), ProphecyBits::unpack(0));
+    let mut arena = KeyedArena::<String, 0>::new_randomized();
 
-let first = arena.insert("one".into(), 0, selector, prophecy)?;
-arena.get_mut(first)?.push('!');
-assert_eq!(arena.remove(first)?, "one!");
-# Ok::<(), Box<dyn std::error::Error>>(())
+    let first = arena.insert("one".into(), 0, selector, prophecy)?;
+    println!("{}", arena.get(first)?);
+    arena.remove(first)?;
+    if let Err(refused) = arena.get(first) {
+        println!("refused: {refused}");
+    }
+
+    let second = arena.insert("two".into(), 0, selector, prophecy)?;
+    println!("{}", arena.get(second)?);
+    if let Err(refused) = arena.get(first) {
+        println!("refused: {refused}");
+    }
+    Ok(())
+}
 ```
 
-## When something is wrong
+`cargo run --example stale_handle` prints:
 
-```rust
-# use petr_collections::{KeyedArena, KeyedArenaError};
-# use petr_core::{ProphecyBits, SelectorWord};
-# let mut arena = KeyedArena::<String, 0>::new_randomized();
-# let (selector, prophecy) = (SelectorWord::new(0, 0, 0), ProphecyBits::unpack(0));
-let first = arena.insert("one".into(), 0, selector, prophecy)?;
-arena.remove(first)?;
-assert_eq!(arena.get(first).unwrap_err().to_string(), "arena slot 0 is vacant");
-
-// The slot is used again. The old handle still does not reach it.
-let second = arena.insert("two".into(), 0, selector, prophecy)?;
-assert_eq!(
-    arena.get(first).unwrap_err().to_string(),
-    "stale arena handle at index 0: handle generation 1, live generation 2",
-);
-assert_eq!(arena.get(second)?, "two");
-# Ok::<(), Box<dyn std::error::Error>>(())
+```text
+one
+refused: arena slot 0 is vacant
+two
+refused: stale arena handle at index 0: handle generation 1, live generation 2
 ```
-
-An error changes nothing, and the arena can be used on.
-
-## What is in it
-
-| Type | For |
-| --- | --- |
-| `KeyedArena` | one allocation for each value |
-| `PagedKeyedArena` | pages of values, which a reset can keep |
-| `ArenaEngine`, `KeyedDispatchVec`, `DispatchVec` | an arena or vector whose entries name an operation of a `petr_dispatch::OperationTable` |
-| `EncodedArenaHandle` | a handle as plain numbers, for a log or a session |
-| `TaggedVec`, `KeyedTaggedVec`, `TaggedSlab` | boxed values with tagged pointers |
-
-## Guarantees
-
-- No pair of index and generation is issued twice in the life of an arena, also after 2^32
-  insertions and after `clear`.
-- A failed operation leaves the arena as it was. The value of a failed insertion is dropped.
-- If the destructor of a value panics during `clear` or `reset_retain_pages`, the arena is empty
-  and usable afterwards.
-
-## Limits
-
-- Tag bits need alignment: for `LOW_BITS = 4` the type has to be `#[repr(align(16))]` or more, or
-  insertion fails with `Misaligned`, for some values and not for others.
-- A new page of a `PagedKeyedArena` is built on the stack first. With pages of 2 MiB, a thread with the
-  usual stack overflows.
-- The check word is no authentication. Two arenas with the same key can accept each other's handles
-  if the memory of the one went to the other.
-- Setting a tag, selector or prophecy ends the old handle until the old value is set again.
-  `refresh_generation` ends it for good.
 
 ## Features
 
-`serde`: `EncodedArenaHandle` can be serialized. `liaise`: diagnostic codes `PTCO0001` to
-`PTCO0009` for `KeyedArenaError`.
+| Feature | Turns on |
+| --- | --- |
+| `liaise` | the dependency `liaise` |
+| `serde` | the dependency `serde` |
 
-## Rust version
+## Public items
 
-1.88.
+| Kind | Names |
+| --- | --- |
+| Modules | `dispatch_vec`, `encoded_handle`, `engine`, `keyed_arena`, `keyed_dispatch_vec`, `keyed_vec`, `paged_keyed_arena`, `slab`, `tagged_vec` |
+| Structs | `ArenaEngine`, `DispatchHandle`, `DispatchVec`, `EncodedArenaHandle`, `KeyedArena`, `KeyedArenaHandle`, `KeyedDispatchVec`, `KeyedTaggedVec`, `PagedKeyedArena`, `PagedKeyedArenaHandle`, `PagedKeyedArenaPageHandle`, `SlabHandle`, `TaggedSlab`, `TaggedVec` |
+| Enums | `KeyedArenaError`, `PagedEntryAction` |
+| Type aliases | `KeyedArenaResult`, `KeyedDispatchError`, `KeyedDispatchHandle`, `KeyedDispatchResult` |
+| Besides these | what `handle_traits!` writes, which is not read |
+
+## Errors
+
+| Type | Variants |
+| --- | --- |
+| `KeyedArenaError` | `BadIndex`, `Vacant`, `StaleGeneration`, `CheckMismatch`, `SelectorMismatch`, `ProphecyMismatch`, `RevealMismatch`, `CapacityExceeded`, `Tag` |
+
+## Diagnostic codes
+
+| Code | Message or slug |
+| --- | --- |
+| `PTCO0001` | bad-index |
+| `PTCO0002` | vacant |
+| `PTCO0003` | stale-generation |
+| `PTCO0004` | check-mismatch |
+| `PTCO0005` | selector-mismatch |
+| `PTCO0006` | prophecy-mismatch |
+| `PTCO0007` | reveal-mismatch |
+| `PTCO0008` | capacity-exceeded |
+| `PTCO0009` | tag |
+
+## Guarantees
+
+| Guarantee | Held by |
+| --- | --- |
+| A handle of a value that is gone is refused, also when its place is used again. | `tests/arena_model.rs::arenas_agree_with_the_list`, `src/keyed_arena.rs::tests::an_old_handle_does_not_become_good_again` |
+| No handle is given out twice, also at the end of the counter. | `src/keyed_arena.rs::tests::no_handle_is_issued_twice_across_the_end` |
+| Every value is dropped once. | `tests/paged_arena_invariants.rs::reset_and_clear_drop_each_initialized_value_exactly_once` |
+
+## Limitations
+
+- The check word of a handle is no authentication: who can make handles can guess one.
+- Two arenas with one key can take each other's handles when memory is given from one to the other: use `new_randomized`.
+
+## Documents
+
+- [CHANGELOG.md](CHANGELOG.md)
+- [GUIDE.md](GUIDE.md): Guide to petr-collections
 
 ## License
 
-MIT or Apache-2.0, at your option.
+MIT OR Apache-2.0: [LICENSE-APACHE](LICENSE-APACHE), [LICENSE-MIT](LICENSE-MIT)

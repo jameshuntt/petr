@@ -1,89 +1,120 @@
+<!-- readme 1: written by `crate-package-standard readme generate --write`; change what it is made from, not this file -->
 # petr-temporal
 
-When may something run? Windows over logical ticks, a clock that divides time into slots and
-phases, a loop that runs tasks by it, and authorities whose grants end all at once.
+Temporal execution primitives for PETR.
+
+| | |
+| --- | --- |
+| Kind | library |
+| Version | 0.2.1 |
+| Minimum Rust | 1.85 |
+| `no_std` | no |
+| Unsafe code | `unsafe` is not written in the source; `#![deny(unsafe_code)]` |
+| Dependencies | `petr-core`, `thiserror` |
+| Categories | data-structures, memory-management |
+| Documentation | <https://docs.rs/petr-temporal> |
+
+## Use
 
 ```toml
 [dependencies]
-petr-temporal = "0.2"
+petr-temporal = "0.2.1"
 ```
 
-## Smallest use
+## Example
+
+`examples/window.rs`:
 
 ```rust
-use petr_temporal::{Authority, Tick, Window};
+//! A grant that is good at some ticks, and one that has ended.
+//!
+//! `cargo run --example window`
 
-// Open at ticks 0 and 2 of every four.
-let window = Window::new(4, 0b0101, 0)?;
-assert!(window.eligible(Tick(6)));
-assert!(!window.eligible(Tick(7)));
+use petr_temporal::{Authority, TemporalError, Tick, Window};
 
-let mut authority = Authority::new(1);
-let capability = authority.issue(window);
-authority.validate(capability, Tick(6))?;
-# Ok::<(), petr_temporal::TemporalError>(())
+fn main() -> Result<(), TemporalError> {
+    // Open at ticks 0 and 2 of every four.
+    let window = Window::new(4, 0b0101, 0)?;
+    let open: Vec<u64> = (0..8).filter(|tick| window.eligible(Tick(*tick))).collect();
+    println!("open at {open:?}");
+
+    let mut authority = Authority::new(1);
+    let grant = authority.issue(window);
+    println!("tick 6: {}", authority.validate(grant, Tick(6)).is_ok());
+    if let Err(refused) = authority.validate(grant, Tick(7)) {
+        println!("refused: {refused}");
+    }
+    authority.transition()?; // ends everything that was issued
+    if let Err(refused) = authority.validate(grant, Tick(8)) {
+        println!("refused: {refused}");
+    }
+    Ok(())
+}
 ```
 
-## When something is wrong
+`cargo run --example window` prints:
 
-```rust
-# use petr_temporal::{Authority, Tick, Window};
-# let window = Window::new(4, 0b0101, 0)?;
-# let mut authority = Authority::new(1);
-# let capability = authority.issue(window);
-let early = authority.validate(capability, Tick(7)).unwrap_err();
-assert_eq!(early.to_string(), "capability is not eligible at logical tick 7");
-
-authority.transition()?; // ends everything that was issued
-let ended = authority.validate(capability, Tick(8)).unwrap_err();
-assert_eq!(ended.to_string(), "temporal authority generation has expired");
-# Ok::<(), petr_temporal::TemporalError>(())
+```text
+open at [0, 2, 4, 6]
+tick 6: true
+refused: capability is not eligible at logical tick 7
+refused: temporal authority generation has expired
 ```
-
-## A loop by the clock, and slots that went by
-
-```rust
-use petr_temporal::{CyclicExecutive, MissedWindowPolicy, PhaseId, PhaseTask};
-use std::{num::NonZeroUsize, time::Duration};
-
-let slot = Duration::from_millis(10);
-let mut executive = CyclicExecutive::new(slot, NonZeroUsize::new(2).unwrap())?;
-executive.add_task(PhaseTask::every_cycle("sample", PhaseId(0), |tick| {
-    println!("slot {}", tick.slot_index);
-}))?;
-executive.set_missed_window_policy(MissedWindowPolicy::Error);
-
-// `step` looks at the real clock; `step_at_elapsed` is for tests and simulations.
-executive.step_at_elapsed(slot * 0)?;
-let missed = executive.step_at_elapsed(slot * 4).unwrap_err();
-assert_eq!(
-    missed.to_string(),
-    "missed cyclic slots: expected next slot 1, observed 4",
-);
-
-// It stays refused until the policy lets one step pass.
-executive.set_missed_window_policy(MissedWindowPolicy::Skip);
-assert_eq!(executive.step_at_elapsed(slot * 4)?.missed_slots, 3);
-executive.set_missed_window_policy(MissedWindowPolicy::Error);
-# Ok::<(), petr_temporal::TemporalError>(())
-```
-
-## Limits
-
-- An authority knows its own by domain and generation. Give each one a domain of its own; a clone
-  is a second one of the same domain.
-- A `TemporalPointerAuthority` checks the phase and the generation. Whether the value is still
-  there it cannot know.
-- Tasks run on the thread that steps, one after the other. This is no real-time scheduler.
 
 ## Features
 
-`liaise`: diagnostic codes `PTTM0001` to `PTTM0010` for `TemporalError`.
+| Feature | Turns on |
+| --- | --- |
+| `liaise` | the dependency `liaise` |
 
-## Rust version
+## Public items
 
-1.85.
+| Kind | Names |
+| --- | --- |
+| Structs | `Authority`, `CyclicExecutive`, `PhaseClock`, `PhaseId`, `PhaseTask`, `ScheduleTick`, `StepReport`, `TemporalCapability`, `TemporalPointerAuthority`, `TemporalPointerHandle`, `Tick`, `Window` |
+| Enums | `IdleStrategy`, `MissedWindowPolicy`, `TemporalError`, `TraceEventKind` |
+| Type aliases | `TaskBody` |
+
+## Errors
+
+| Type | Variants |
+| --- | --- |
+| `TemporalError` | `InvalidPeriod`, `EmptyWindow`, `BitsOutsidePeriod`, `PhaseCountTooLarge`, `WrongDomain`, `ExpiredAuthority`, `PhaseMismatch`, `NotEligible`, `MissedSlots`, `Tag` |
+
+## Diagnostic codes
+
+| Code | Message or slug |
+| --- | --- |
+| `PTTM0001` | invalid-period |
+| `PTTM0002` | empty-window |
+| `PTTM0003` | bits-outside-period |
+| `PTTM0004` | phase-count-too-large |
+| `PTTM0005` | wrong-domain |
+| `PTTM0006` | expired-authority |
+| `PTTM0007` | phase-mismatch |
+| `PTTM0008` | not-eligible |
+| `PTTM0009` | missed-slots |
+| `PTTM0010` | tag |
+
+## Guarantees
+
+| Guarantee | Held by |
+| --- | --- |
+| A window is open where its mask says. | `tests/limits.rs::a_window_is_open_where_the_mask_says` |
+| What was issued before a transition is never accepted after it. | `tests/temporal.rs::generation_prevents_phase_revival`, `tests/temporal.rs::generation_capability_does_not_revive` |
+| A task that panics does not run twice in its slot. | `tests/limits.rs::a_task_that_panics_does_not_run_twice_in_its_slot` |
+
+## Limitations
+
+- Tasks run on the thread that calls `step`.
+- An authority does not know its clone: give each one a domain of its own.
+- A pointer authority checks phase and generation; whether the value is still there it cannot know.
+
+## Documents
+
+- [CHANGELOG.md](CHANGELOG.md)
+- [GUIDE.md](GUIDE.md): Guide to petr-temporal
 
 ## License
 
-MIT or Apache-2.0, at your option.
+MIT OR Apache-2.0: [LICENSE-APACHE](LICENSE-APACHE), [LICENSE-MIT](LICENSE-MIT)

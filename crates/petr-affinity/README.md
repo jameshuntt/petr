@@ -1,59 +1,114 @@
+<!-- readme 1: written by `crate-package-standard readme generate --write`; change what it is made from, not this file -->
 # petr-affinity
 
-Choose a CPU by a fixed rule, and pin the current thread to it where the system can.
+CPU placement policy for PETR.
+
+| | |
+| --- | --- |
+| Kind | library |
+| Version | 0.2.1 |
+| Minimum Rust | 1.85 |
+| `no_std` | no |
+| Unsafe code | `unsafe` is not written in the source; `#![deny(unsafe_code)]` |
+| Dependencies | `thiserror` |
+| Categories | data-structures, memory-management |
+| Documentation | <https://docs.rs/petr-affinity> |
+
+## Use
 
 ```toml
 [dependencies]
-petr-affinity = "0.2" # features = ["core-affinity"] to pin threads
+petr-affinity = "0.2.1"
 ```
 
-## Smallest use
+## Example
+
+`examples/placement.rs`:
 
 ```rust
-use petr_affinity::{CpuId, CpuSet, Placement};
+//! A CPU chosen by a fixed rule, and one that is required and taken.
+//!
+//! `cargo run --example placement`
 
-let allowed = CpuSet::from_count(4)?;
-let occupied = [CpuId(0), CpuId(2)];
-assert_eq!(Placement::Any.resolve(&allowed, &occupied)?, Some(CpuId(1)));
-assert_eq!(Placement::Prefer(CpuId(3)).resolve(&allowed, &occupied)?, Some(CpuId(3)));
-// Taken, so the lowest one that is free.
-assert_eq!(Placement::Prefer(CpuId(2)).resolve(&allowed, &occupied)?, Some(CpuId(1)));
-# Ok::<(), petr_affinity::AffinityError>(())
-```
+use petr_affinity::{AffinityError, CpuId, CpuSet, Placement};
 
-## When something is wrong
-
-```rust
-use petr_affinity::{CpuId, CpuSet, Placement, pin_current};
-
-let allowed = CpuSet::from_count(4)?;
-let refused = Placement::Require(CpuId(2)).resolve(&allowed, &[CpuId(2)]).unwrap_err();
-assert_eq!(refused.to_string(), "CPU 2 is already occupied");
-
-// Placement works everywhere, pinning does not. Go on without it.
-if let Err(error) = pin_current(CpuId(0)) {
-    eprintln!("{error}");
+fn main() -> Result<(), AffinityError> {
+    let allowed = CpuSet::from_count(4)?;
+    let occupied = [CpuId(0), CpuId(2)];
+    for placement in [
+        Placement::Any,
+        Placement::Prefer(CpuId(3)),
+        Placement::Prefer(CpuId(2)), // taken: the lowest free one
+        Placement::Require(CpuId(2)),
+    ] {
+        match placement.resolve(&allowed, &occupied) {
+            Ok(cpu) => println!("{placement:?}: {cpu:?}"),
+            Err(refused) => println!("{placement:?}: refused, {refused}"),
+        }
+    }
+    Ok(())
 }
-# Ok::<(), petr_affinity::AffinityError>(())
 ```
 
-All CPUs being occupied is no error: `Any` and `Prefer` give `None`.
+`cargo run --example placement` prints:
 
-## Limits
-
-- `resolve` reserves nothing. Add the CPU to `occupied` yourself.
-- `pin_current` is an error without the feature `core-affinity`, and on macOS with it: the system
-  does not pin threads.
+```text
+Any: Some(CpuId(1))
+Prefer(CpuId(3)): Some(CpuId(3))
+Prefer(CpuId(2)): Some(CpuId(1))
+Require(CpuId(2)): refused, CPU 2 is already occupied
+```
 
 ## Features
 
-`core-affinity`: `pin_current`, and `CpuSet::system_visible` with the real numbers. `liaise`:
-diagnostic codes `PTAF0001` to `PTAF0006` for `AffinityError`.
+| Feature | Turns on |
+| --- | --- |
+| `core-affinity` | the dependency `core_affinity` |
+| `liaise` | the dependency `liaise` |
 
-## Rust version
+## Public items
 
-1.85.
+| Kind | Names |
+| --- | --- |
+| Structs | `CpuId`, `CpuSet` |
+| Enums | `AffinityError`, `Placement` |
+| Functions | `pin_current` |
+
+## Errors
+
+| Type | Variants |
+| --- | --- |
+| `AffinityError` | `EmptyCpuSet`, `DiscoveryUnavailable`, `CpuNotAllowed`, `CpuBusy`, `PinningUnsupported`, `PinningFailed` |
+
+## Diagnostic codes
+
+| Code | Message or slug |
+| --- | --- |
+| `PTAF0001` | empty-cpu-set |
+| `PTAF0002` | discovery-unavailable |
+| `PTAF0003` | cpu-not-allowed |
+| `PTAF0004` | cpu-busy |
+| `PTAF0005` | pinning-unsupported |
+| `PTAF0006` | pinning-failed |
+
+## Guarantees
+
+| Guarantee | Held by |
+| --- | --- |
+| For every small set of CPUs the choice is the one the written rule gives. | `tests/refusals.rs::every_small_placement_is_as_the_rule_says` |
+| A CPU that is taken is never chosen. | `tests/hardening.rs::deterministic_fallback_never_selects_an_occupied_cpu` |
+| Pinning works or says that it does not. | `tests/refusals.rs::pinning_works_or_says_that_it_does_not` |
+
+## Limitations
+
+- `resolve` reserves nothing: the caller keeps the list of the CPUs that are taken.
+- Pinning needs the feature `core-affinity`, and macOS does not pin.
+
+## Documents
+
+- [CHANGELOG.md](CHANGELOG.md)
+- [GUIDE.md](GUIDE.md): Guide to petr-affinity
 
 ## License
 
-MIT or Apache-2.0, at your option.
+MIT OR Apache-2.0: [LICENSE-APACHE](LICENSE-APACHE), [LICENSE-MIT](LICENSE-MIT)
