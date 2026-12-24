@@ -10,9 +10,18 @@ use crate::{LowTagLayout, TagError, TagResult};
 /// The key clears the low tag bits so `stored = (addr ^ key) | tag` preserves the
 /// tag field. This is a lightweight capability/check primitive, not a substitute
 /// for cryptographic authentication or Rust aliasing/lifetime rules.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Key<const LOW_BITS: usize> {
     mask: usize,
+}
+
+// The mask is left out, because collections print their key along with themselves.
+impl<const LOW_BITS: usize> core::fmt::Debug for Key<LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Key")
+            .field("mask", &format_args!("<hidden>"))
+            .finish()
+    }
 }
 
 impl<const LOW_BITS: usize> Key<LOW_BITS> {
@@ -88,9 +97,17 @@ impl<const LOW_BITS: usize> Key<LOW_BITS> {
 /// Use this when a component owns a key for a long-lived arena and should avoid
 /// accidentally keeping the raw mask in memory after teardown. Convert to `Key`
 /// for fast copyable hot-path operations.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct KeyMaterial<const LOW_BITS: usize> {
     mask: usize,
+}
+
+impl<const LOW_BITS: usize> core::fmt::Debug for KeyMaterial<LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("KeyMaterial")
+            .field("mask", &format_args!("<hidden>"))
+            .finish()
+    }
 }
 
 impl<const LOW_BITS: usize> KeyMaterial<LOW_BITS> {
@@ -113,7 +130,6 @@ impl<const LOW_BITS: usize> Drop for KeyMaterial<LOW_BITS> {
 /// This type is useful for validation/check words. Hardened owning collections
 /// should still keep the original `NonNull<T>` internally and use the masked word
 /// as a capability check rather than as the sole provenance source.
-#[derive(Debug)]
 pub struct KeyedTaggedNonNull<T: ?Sized, const LOW_BITS: usize> {
     stored: NonZeroUsize,
     provenance: Option<NonNull<T>>,
@@ -122,6 +138,16 @@ pub struct KeyedTaggedNonNull<T: ?Sized, const LOW_BITS: usize> {
 impl<T: ?Sized, const LOW_BITS: usize> Copy for KeyedTaggedNonNull<T, LOW_BITS> {}
 impl<T: ?Sized, const LOW_BITS: usize> Clone for KeyedTaggedNonNull<T, LOW_BITS> {
     fn clone(&self) -> Self { *self }
+}
+
+// The stored word and the address together give the mask of the key: only the word is printed.
+impl<T: ?Sized, const LOW_BITS: usize> core::fmt::Debug for KeyedTaggedNonNull<T, LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("KeyedTaggedNonNull")
+            .field("stored", &self.stored)
+            .field("provenance", &self.provenance.map(|_| "kept"))
+            .finish()
+    }
 }
 
 impl<T, const LOW_BITS: usize> KeyedTaggedNonNull<T, LOW_BITS> {

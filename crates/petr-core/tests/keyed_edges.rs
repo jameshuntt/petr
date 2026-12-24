@@ -2,7 +2,7 @@
 
 use core::ptr::NonNull;
 
-use petr_core::{Key, KeyedTaggedNonNull, TagError};
+use petr_core::{Key, KeyMaterial, KeyedTaggedNonNull, TagError};
 
 #[repr(align(16))]
 struct Page(#[allow(dead_code)] u8);
@@ -36,4 +36,27 @@ fn what_is_masked_can_be_revealed() {
             assert_eq!(key.reveal_addr(word), Ok(address));
         }
     }
+}
+
+/// `{:?}` of a manager or an arena prints its key, and that goes into logs.
+#[test]
+fn debug_output_does_not_have_the_mask() {
+    let key = Key::<4>::from_seed(0xD00D);
+    let material = KeyMaterial::<4>::from_seed(0xD00D);
+    for text in [format!("{key:?}"), format!("{material:?}")] {
+        assert!(!text.contains(&key.mask().to_string()), "{text}");
+        assert!(text.contains("mask"), "{text}");
+    }
+    // A handle prints its stored word. With the address beside it the mask could be worked out.
+    let mut value = 7u64;
+    let handle = KeyedTaggedNonNull::<u64, 2>::new(
+        core::ptr::NonNull::from(&mut value),
+        1,
+        Key::<2>::from_seed(0xD00D),
+    )
+    .unwrap();
+    let address = core::ptr::NonNull::from(&mut value).as_ptr() as usize;
+    let text = format!("{handle:?}");
+    assert!(!text.contains(&format!("{address:#x}")), "{text}");
+    assert!(!text.contains(&address.to_string()), "{text}");
 }

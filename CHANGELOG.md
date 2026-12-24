@@ -19,6 +19,8 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-core`: `KeyedTaggedNonNull::reveal` with a wrong key gave a pointer to a wrong address where it
   knew the right one. It is `TagError::KeyRevealFailed` now, which nothing returned before.
 - `petr-core`: `Key::mask_addr` accepted address zero and made a word that cannot be revealed.
+- `petr-core`: `{:?}` of `Key`, `KeyMaterial` and everything that has a key printed the mask, and that of
+  `KeyedTaggedNonNull` the masked word and the address, which together give it.
 
 ## 0.1.1 (2026-12-23)
 
