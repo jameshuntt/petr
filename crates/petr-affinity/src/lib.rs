@@ -7,14 +7,23 @@
 
 use thiserror::Error;
 
+/// The number that the system gives a logical CPU.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CpuId(pub usize);
 
+impl core::fmt::Display for CpuId {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// CPUs that may be used: at least one, sorted, each once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CpuSet {
     cpus: Vec<CpuId>,
 }
 impl CpuSet {
+    /// The set of these CPUs, in any order and with repetitions.
     pub fn new(mut cpus: Vec<CpuId>) -> Result<Self, AffinityError> {
         cpus.sort_unstable();
         cpus.dedup();
@@ -23,12 +32,16 @@ impl CpuSet {
         }
         Ok(Self { cpus })
     }
+    /// CPUs 0 to `count - 1`. They are listed in memory, so keep `count` to what a machine has:
+    /// with an absurd one this panics or runs out of memory, as `Vec::with_capacity` does.
     pub fn from_count(count: usize) -> Result<Self, AffinityError> {
         if count == 0 {
             return Err(AffinityError::EmptyCpuSet);
         }
         Self::new((0..count).map(CpuId).collect())
     }
+    /// The CPUs that the system lets this process use. With the feature `core-affinity` they are
+    /// asked for by number; without it only their count is known, and the numbers start at 0.
     pub fn system_visible() -> Result<Self, AffinityError> {
         #[cfg(feature = "core-affinity")]
         {
@@ -55,6 +68,7 @@ impl CpuSet {
     pub fn is_empty(&self) -> bool {
         self.cpus.is_empty()
     }
+    /// The CPU with the lowest number that is not in `occupied`.
     pub fn first_free(&self, occupied: &[CpuId]) -> Option<CpuId> {
         self.cpus
             .iter()
@@ -63,14 +77,20 @@ impl CpuSet {
     }
 }
 
+/// Where something wants to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Placement {
+    /// On this CPU or not at all.
     Require(CpuId),
+    /// On this CPU if it is allowed and free, or else as [`Any`](Self::Any).
     Prefer(CpuId),
+    /// On the free CPU with the lowest number.
     Any,
 }
 
 impl Placement {
+    /// The CPU to use, or `None` if all are occupied. Only [`Require`](Self::Require) can fail.
+    /// Nothing is reserved: adding the result to `occupied` is up to the caller.
     pub fn resolve(
         self,
         allowed: &CpuSet,
@@ -98,19 +118,29 @@ impl Placement {
     }
 }
 
+/// Why a CPU could not be chosen or used.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum AffinityError {
+    /// A [`CpuSet`] was to have no CPUs.
     #[error("CPU set cannot be empty")]
     EmptyCpuSet,
+    /// The system does not say which CPUs there are.
     #[error("CPU discovery is unavailable")]
     DiscoveryUnavailable,
-    #[error("CPU {0:?} is outside the allowed set")]
+    /// The required CPU is not in the [`CpuSet`].
+    #[error("CPU {0} is outside the allowed set")]
     CpuNotAllowed(CpuId),
-    #[error("CPU {0:?} is already occupied")]
+    /// The required CPU is taken.
+    #[error("CPU {0} is already occupied")]
     CpuBusy(CpuId),
-    #[error("OS thread pinning support is not enabled")]
+    /// This crate was built without the feature `core-affinity`.
+    #[error(
+        "OS thread pinning support is not enabled: build petr-affinity with the feature `core-affinity`"
+    )]
     PinningUnsupported,
-    #[error("failed to pin current thread to CPU {0:?}")]
+    /// The system refused: there is no such CPU, this process may not use it, or, as on macOS,
+    /// threads cannot be pinned at all.
+    #[error("failed to pin current thread to CPU {0}")]
     PinningFailed(CpuId),
 }
 
