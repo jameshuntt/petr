@@ -9,7 +9,11 @@ pub struct SlabHandle<T, const LOW_BITS: usize> {
     pub index: usize,
     /// Generation counter for stale-handle detection.
     pub generation: u32,
-    /// Tagged pointer for fast metadata access.
+    /// Tagged pointer for fast metadata access. The slab does not look at it.
+    ///
+    /// Reading through it is sound from [`insert`](TaggedSlab::insert) until the value is
+    /// removed or the slab is dropped, and the slab cannot tell you that; [`TaggedSlab::get`]
+    /// can.
     pub tagged: TaggedNonNull<T, LOW_BITS>,
 }
 
@@ -57,27 +61,23 @@ impl<T, const LOW_BITS: usize> TaggedSlab<T, LOW_BITS> {
     /// Insert a value and return a tagged handle.
     pub fn insert(&mut self, value: T, tag: usize) -> TagResult<SlabHandle<T, LOW_BITS>> {
         let mut boxed = Box::new(value);
-        let tagged = TaggedNonNull::new(NonNull::from(boxed.as_mut()), tag)?;
-        if let Some(index) = self.free.pop() {
-            let slot = &mut self.slots[index];
-            slot.value = Some(boxed);
-            Ok(SlabHandle {
-                index,
-                generation: slot.generation,
-                tagged,
-            })
-        } else {
-            let index = self.slots.len();
+        // Everything that can fail comes before the first change.
+        TaggedNonNull::<T, LOW_BITS>::new(NonNull::from(boxed.as_mut()), tag)?;
+        let index = self.free.pop().unwrap_or_else(|| {
             self.slots.push(Slot {
-                value: Some(boxed),
+                value: None,
                 generation: 0,
             });
-            Ok(SlabHandle {
-                index,
-                generation: 0,
-                tagged,
-            })
-        }
+            self.slots.len() - 1
+        });
+        let slot = &mut self.slots[index];
+        // The pointer is taken where the box stays: moving a box ends the pointers made before.
+        let pointer = NonNull::from(slot.value.insert(boxed).as_mut());
+        Ok(SlabHandle {
+            index,
+            generation: slot.generation,
+            tagged: TaggedNonNull::new(pointer, tag)?,
+        })
     }
 
     /// Get a shared reference by handle.

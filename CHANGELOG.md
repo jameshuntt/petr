@@ -10,6 +10,9 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-collections`: a destructor that panics during `KeyedArena::clear`, `PagedKeyedArena::clear`
   or `reset_retain_pages` left the arena with wrong counts, and later insertions panicked. It is
   empty and usable now, and the values after the one that panicked are dropped too.
+- `petr-collections`: the pointers in the handles of `TaggedVec`, `KeyedTaggedVec`, `DispatchVec` and
+  `TaggedSlab` were made before the box was moved to its place, so that reading through them, which
+  their documentation allows, was undefined behavior (Miri, Stacked Borrows).
 
 ## 0.1.1 (2026-12-23)
 
