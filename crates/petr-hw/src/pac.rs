@@ -200,8 +200,9 @@ pub fn native_pac_active() -> bool {
 /// `None` if this build or this processor does not have the instruction.
 #[cfg(all(not(test), target_arch = "aarch64", feature = "aarch64-pac"))]
 fn native_sign_addr(value: usize, context: usize) -> Option<usize> {
+    // An `unsafe fn`: Rust 1.85, the declared minimum, takes `target_feature` on no other.
     #[target_feature(enable = "paca,pacg")]
-    fn pacia(value: usize, context: usize) -> usize {
+    unsafe fn pacia(value: usize, context: usize) -> usize {
         let mut word = value;
         // SAFETY: PACIA changes the register it is given and touches no memory. Here it is given
         // an integer, and the result is a check word that is never dereferenced.

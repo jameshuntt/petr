@@ -68,6 +68,9 @@ jobs:
       - run: cargo check --workspace --all-targets --all-features --locked
       # check does not assemble: only a build shows whether the instructions are accepted.
       - run: cargo test -p petr-hw --all-features --locked
+      # The native code is not compiled on the x86-64 machine of the msrv job.
+      - uses: dtolnay/rust-toolchain@1.85
+      - run: cargo +1.85 check -p petr-hw --all-features --locked
 
   msrv:
     # The versions that the manifests declare. Without the tests: proptest needs a newer Rust.
