@@ -482,14 +482,23 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     }
 
     /// Allocate enough stable pages for at least `additional` new slots.
+    ///
+    /// [`CapacityExceeded`](KeyedArenaError::CapacityExceeded) if there are not that many slot
+    /// indexes left, or no room for the list of pages. If memory for the pages themselves runs
+    /// out, the process ends, as for any `Box`.
     pub fn reserve_entries(&mut self, additional: usize) -> KeyedArenaResult<()> {
         let required = self
             .next_slot
             .checked_add(additional)
             .ok_or(KeyedArenaError::CapacityExceeded)?;
+        // The last slot index is `u32::MAX`.
+        if required.saturating_sub(1) > u32::MAX as usize {
+            return Err(KeyedArenaError::CapacityExceeded);
+        }
         let required_pages = required.div_ceil(PAGE_SIZE);
         self.pages
-            .reserve(required_pages.saturating_sub(self.pages.len()));
+            .try_reserve(required_pages.saturating_sub(self.pages.len()))
+            .map_err(|_| KeyedArenaError::CapacityExceeded)?;
         while self.pages.len() < required_pages {
             self.push_page()?;
         }

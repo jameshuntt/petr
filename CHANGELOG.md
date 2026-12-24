@@ -13,6 +13,8 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-collections`: the pointers in the handles of `TaggedVec`, `KeyedTaggedVec`, `DispatchVec` and
   `TaggedSlab` were made before the box was moved to its place, so that reading through them, which
   their documentation allows, was undefined behavior (Miri, Stacked Borrows).
+- `petr-collections`: `PagedKeyedArena::reserve_entries` panicked, or allocated without end, for more
+  entries than there can be. It is `CapacityExceeded` now.
 
 ## 0.1.1 (2026-12-23)
 
