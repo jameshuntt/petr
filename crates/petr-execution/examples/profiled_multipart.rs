@@ -1,3 +1,5 @@
+//! A plan with a dependency, and a handler whose profile changes. It prints nothing.
+
 use petr_affinity::{CpuId, CpuSet, Placement};
 use petr_core::Key;
 use petr_execution::{ExecutionPlan, ExecutionProfile, HandlerSpec, Obligation};

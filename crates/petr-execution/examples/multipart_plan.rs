@@ -1,3 +1,5 @@
+//! A plan of two handlers, one that must run on a CPU and one that only prefers it.
+
 use petr_affinity::{CpuId, CpuSet, Placement};
 use petr_core::{Key, PortHint};
 use petr_execution::{ExecutionPlan, HandlerSpec, Obligation, ResourceNeed};
