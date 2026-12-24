@@ -18,6 +18,22 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+/// `Debug` for a type with a `tagged` pointer: its word and the named fields, never the value, so
+/// without a bound on it.
+macro_rules! debug_without_bound {
+    ($($name:ident: $($field:ident),+;)+) => { $(
+        impl<T, const LOW_BITS: usize> core::fmt::Debug for $name<T, LOW_BITS> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.debug_struct(stringify!($name))
+                    .field("tagged", &format_args!("{:#x}", self.tagged.word()))
+                    $(.field(stringify!($field), &self.$field))+
+                    .finish()
+            }
+        }
+    )+ };
+}
+pub(crate) use debug_without_bound;
+
 pub mod capability;
 pub mod compatibility;
 #[cfg(feature = "liaise")]

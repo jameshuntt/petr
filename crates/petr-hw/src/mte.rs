@@ -47,14 +47,12 @@ impl MteTag {
 ///
 /// Every allocation starts at generation 1. If memory is freed and given out again at the same
 /// address, a handle to the first allocation passes the second one's check when the tags agree.
-#[derive(Debug)]
 pub struct MteAllocation<T, const LOW_BITS: usize> {
     tagged: TaggedNonNull<T, LOW_BITS>,
     allocation_tag: MteTag,
     generation: u64,
 }
 
-#[derive(Debug)]
 pub struct MteHandle<T, const LOW_BITS: usize> {
     tagged: TaggedNonNull<T, LOW_BITS>,
     pointer_tag: MteTag,
@@ -148,6 +146,11 @@ impl<T, const LOW_BITS: usize> MteAllocation<T, LOW_BITS> {
     pub const fn generation(&self) -> u64 {
         self.generation
     }
+}
+
+crate::debug_without_bound! {
+    MteAllocation: allocation_tag, generation;
+    MteHandle: pointer_tag, generation;
 }
 
 /// Whether the native MTE instruction helpers were compiled in.

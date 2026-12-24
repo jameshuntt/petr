@@ -158,3 +158,19 @@ fn the_native_backend_offers_what_was_compiled_and_no_more() {
         assert_eq!(require_backend(native, requirement).is_ok(), compiled);
     }
 }
+
+#[test]
+fn a_token_can_be_printed_whatever_the_value_is() {
+    let mut value = Aligned([0; 64]);
+    let tagged = TaggedNonNull::<Aligned, 4>::from_mut(&mut value, 1).unwrap();
+    let token = SoftwarePac::sign(tagged, PacModifier::new(1), SoftwarePacKey::from_seed(1));
+    let allocation = MteAllocation::new(tagged, MteTag::new(9).unwrap());
+    let word = format!("{:#x}", tagged.word());
+    for text in [
+        format!("{token:?}"),
+        format!("{allocation:?}"),
+        format!("{:?}", allocation.issue()),
+    ] {
+        assert!(text.contains(&word), "{text}");
+    }
+}

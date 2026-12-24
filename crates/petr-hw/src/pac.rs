@@ -54,7 +54,6 @@ impl SoftwarePacKey {
 
 /// Portable model token. The actual pointer stays provenance-preserving and the
 /// model signature is an independent check value.
-#[derive(Debug)]
 pub struct SoftwarePacToken<T, const LOW_BITS: usize> {
     tagged: TaggedNonNull<T, LOW_BITS>,
     signature: u64,
@@ -123,7 +122,6 @@ fn software_signature(
 ///
 /// To authenticate, the clean address is signed again and the two are compared. The AUTIA
 /// instruction is not used: on processors with FEAT_FPAC it ends the process when it fails.
-#[derive(Debug)]
 pub struct NativePacToken<T, const LOW_BITS: usize> {
     tagged: TaggedNonNull<T, LOW_BITS>,
     signed_addr: usize,
@@ -173,6 +171,11 @@ impl<T, const LOW_BITS: usize> NativePacToken<T, LOW_BITS> {
     pub fn tagged(self) -> TaggedNonNull<T, LOW_BITS> {
         self.tagged
     }
+}
+
+crate::debug_without_bound! {
+    SoftwarePacToken: signature;
+    NativePacToken: signed_addr;
 }
 
 /// Whether this binary was compiled with native AArch64 PAC support enabled.
