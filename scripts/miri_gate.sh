@@ -18,6 +18,8 @@ CRATES=(
   petr-math
   petr-spatial
   petr-resource
+  petr-temporal
+  petr-hw
 )
 
 export PROPTEST_DISABLE_FAILURE_PERSISTENCE=1   # Miri: no persistence file I/O

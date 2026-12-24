@@ -66,6 +66,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --workspace --all-targets --locked
       - run: cargo check --workspace --all-targets --all-features --locked
+      # check does not assemble: only a build shows whether the instructions are accepted.
+      - run: cargo test -p petr-hw --all-features --locked
 
   msrv:
     # The versions that the manifests declare. Without the tests: proptest needs a newer Rust.
@@ -101,9 +103,12 @@ jobs:
           for flags in "" "-Zmiri-strict-provenance"; do
             echo "== MIRIFLAGS='$flags'"
             export MIRIFLAGS="$flags"
+            cargo +nightly miri test -p petr-core --test threads --test word_edges
             cargo +nightly miri test -p petr-core --test core_invariants tagged_non_null_roundtrips_all_low_tags_and_never_derefs_dirty_word -- --exact
             cargo +nightly miri test -p petr-core --test core_invariants keyed_pointers_keep_low_tags_visible_and_mask_clean_addresses -- --exact
             cargo +nightly miri test -p petr-collections --test collection_invariants keyed_arena_insert_get_mut_remove_and_reuse_slots_with_generations -- --exact
+            cargo +nightly miri test -p petr-collections --test handles_and_pointers
+            cargo +nightly miri test -p petr-collections --test failures
             cargo +nightly miri test -p petr-collections --test paged_arena_invariants reset_and_clear_drop_each_initialized_value_exactly_once -- --exact
             cargo +nightly miri test --manifest-path ../allot/Cargo.toml --test memory rawbuf_grows_and_preserves_values -- --exact
             cargo +nightly miri test --manifest-path ../allot/Cargo.toml --test memory arena_reset_runs_destructors_and_reuses_storage -- --exact
