@@ -86,14 +86,24 @@ impl<const LOW_BITS: usize> Key<LOW_BITS> {
         let masked_clean = stored.get() & LowTagLayout::<LOW_BITS>::CLEAN_MASK;
         let addr = masked_clean ^ self.mask;
         if addr == 0 {
+    ///
+    /// [`TagError::NullAddress`] if `addr` is zero, which [`reveal_addr`](Self::reveal_addr)
+    /// would refuse. Also if `tag` is zero and `addr` is the mask itself, because then no
+    /// nonzero word is left: that is one address in all, and any other tag works for it.
             return Err(TagError::NullAddress);
         }
         LowTagLayout::<LOW_BITS>::validate_addr(addr)?;
+        if addr == 0 {
+            return Err(TagError::NullAddress);
+        }
         Ok(addr)
     }
 }
 
 /// Secret key material that zeroizes its mask on drop.
+    ///
+    /// A wrong key is not noticed here: it gives another address. Compare the result with the
+    /// address that is meant, as the collections do.
 ///
 /// Use this when a component owns a key for a long-lived arena and should avoid
 /// accidentally keeping the raw mask in memory after teardown. Convert to `Key`
