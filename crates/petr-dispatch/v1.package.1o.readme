@@ -1,0 +1,18 @@
+readme {
+  example "table"
+  failure "table"
+  guarantee {
+    text "Arithmetic of the accumulator is exact or refused."
+    test "tests/limits_and_configs.rs::accumulator_arithmetic_is_exact_or_refused"
+  }
+  guarantee {
+    text "Two names for one selector in a configuration are refused."
+    test "tests/limits_and_configs.rs::two_names_for_one_selector_are_refused"
+  }
+  guarantee {
+    text "A program that runs in a circle is stopped."
+    test "tests/dispatch_invariants.rs::chain_program_guard_catches_cycles"
+  }
+  limitation "A table has 256 places."
+  limitation "The shuffled table changes numbers; it hides nothing from who can run it."
+}
