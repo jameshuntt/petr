@@ -435,7 +435,8 @@ impl CyclicExecutive {
                 observed: tick.slot_index,
             }),
             MissedWindowPolicy::Replay { max_slots } => {
-                if count(missed) > max_slots {
+                // With all bits: a gap that no `usize` holds is larger than every `max_slots`.
+                if missed > max_slots as u128 {
                     return Err(TemporalError::MissedSlots {
                         expected: self.last_processed_slot.unwrap_or(0).saturating_add(1),
                         observed: tick.slot_index,
