@@ -12,12 +12,18 @@ use std::ptr::NonNull;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
+/// A moment in logical time. What advances it is up to the caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tick(pub u64);
 
+/// One of the phases that a [`PhaseClock`] goes through, counted from zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PhaseId(pub usize);
 
+/// The ticks at which something may run: a pattern of bits that repeats after `period` ticks.
+///
+/// At tick `t`, bit `(t + phase_offset) % period` of the mask decides. An offset moves the
+/// pattern to earlier ticks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Window {
     period: NonZeroU8,
@@ -25,31 +31,46 @@ pub struct Window {
     phase_offset: u8,
 }
 
+/// Why something was refused.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum TemporalError {
-    #[error("period must be in 1..=64")]
+    /// The period of a [`Window`] is 0 or more than 64, or the slot of a [`PhaseClock`] has no
+    /// duration.
+    #[error("period must be in 1..=64, and a slot duration longer than zero")]
     InvalidPeriod,
+    /// The mask of a [`Window`] is zero, so nothing could ever run.
     #[error("temporal window cannot be empty")]
     EmptyWindow,
+    /// The mask of a [`Window`] has a bit at `period` or above.
     #[error("window contains bits outside its period")]
     BitsOutsidePeriod,
-    #[error("phase count must fit in one byte")]
+    /// A [`PhaseClock`] was to have more than 256 phases, or a [`PhaseTask`] is for a phase that
+    /// the clock does not have.
+    #[error("a clock has at most 256 phases, and the phase of a task has to be one of them")]
     PhaseCountTooLarge,
+    /// The handle or capability was issued by an authority with another domain.
     #[error("temporal authority belongs to another domain")]
     WrongDomain,
+    /// The authority has gone to another generation, or has no further one to go to.
     #[error("temporal authority generation has expired")]
     ExpiredAuthority,
+    /// The handle was issued in another phase.
     #[error("handle phase {found} does not match current phase {expected}")]
     PhaseMismatch { expected: usize, found: usize },
+    /// The capability is good, and its window is closed at this tick.
     #[error("capability is not eligible at logical tick {tick}")]
     NotEligible { tick: u64 },
+    /// Slots went by unseen and the [`MissedWindowPolicy`] does not allow it.
     #[error("missed cyclic slots: expected next slot {expected}, observed {observed}")]
     MissedSlots { expected: u128, observed: u128 },
+    /// The domain does not fit the low bits, or the pointer is not aligned for them.
     #[error("pointer tag error: {0}")]
     Tag(#[from] TagError),
 }
 
 impl Window {
+    /// A window over `period` ticks, 1 to 64, open where `mask` has a bit. `phase_offset` is
+    /// taken modulo `period`.
     pub fn new(period: u8, mask: u64, phase_offset: u8) -> Result<Self, TemporalError> {
         if period == 0 || period > 64 {
             return Err(TemporalError::InvalidPeriod);
@@ -75,6 +96,7 @@ impl Window {
     pub const fn phase_offset(self) -> u8 {
         self.phase_offset
     }
+    /// Whether the window is open at `tick`. Defined for every tick.
     #[inline]
     pub fn eligible(self, tick: Tick) -> bool {
         let period = u64::from(self.period.get());
@@ -83,6 +105,7 @@ impl Window {
     }
 }
 
+/// What an [`Authority`] issues: good in its domain and generation, while the window is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TemporalCapability {
     domain: u64,
@@ -101,6 +124,11 @@ impl TemporalCapability {
     }
 }
 
+/// Issues capabilities and ends all of them at once with [`transition`](Self::transition).
+///
+/// It knows its own by domain and generation, two plain numbers. Another authority of the same
+/// domain, or a clone, accepts them for as long as it is at the same generation, and a
+/// transition of the one does not reach the other. Give each authority a domain of its own.
 #[derive(Debug, Clone)]
 pub struct Authority {
     domain: u64,
@@ -119,6 +147,7 @@ impl Authority {
     pub const fn generation(&self) -> u64 {
         self.generation
     }
+    /// A capability of the current generation.
     pub fn issue(&self, window: Window) -> TemporalCapability {
         TemporalCapability {
             domain: self.domain,
@@ -126,6 +155,7 @@ impl Authority {
             window,
         }
     }
+    /// Whether `capability` may be used at `tick`: domain first, then generation, then window.
     pub fn validate(
         &self,
         capability: TemporalCapability,
@@ -142,6 +172,7 @@ impl Authority {
         }
         Ok(())
     }
+    /// Go to the next generation. Nothing issued before is accepted any more.
     pub fn transition(&mut self) -> Result<(), TemporalError> {
         self.generation = self
             .generation
@@ -151,6 +182,7 @@ impl Authority {
     }
 }
 
+/// What a [`PhaseClock`] shows after some time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScheduleTick {
     pub elapsed: Duration,
@@ -168,6 +200,8 @@ impl ScheduleTick {
     }
 }
 
+/// Divides the time since its start into slots of equal length, and the slots into cycles of 1 to
+/// 256 phases.
 #[derive(Debug, Clone)]
 pub struct PhaseClock {
     start: Instant,
@@ -226,8 +260,12 @@ impl PhaseClock {
     }
 }
 
+/// What a [`PhaseTask`] runs.
 pub type TaskBody = Box<dyn FnMut(ScheduleTick) + Send + 'static>;
 
+/// Something that a [`CyclicExecutive`] runs in one phase, every so many cycles.
+///
+/// It is due in the cycles `c` with `c % every_cycles == cycle_offset % every_cycles`.
 pub struct PhaseTask {
     pub name: &'static str,
     pub phase: PhaseId,
@@ -273,6 +311,7 @@ impl PhaseTask {
     }
 }
 
+/// What [`CyclicExecutive::run_for`] does between two looks at the clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdleStrategy {
     TightSpin,
@@ -280,6 +319,11 @@ pub enum IdleStrategy {
     Sleep(Duration),
 }
 
+/// What a [`CyclicExecutive`] does when slots went by between two steps.
+///
+/// A step that is refused with [`TemporalError::MissedSlots`] runs nothing and forgets nothing,
+/// so the next one is refused too. To go on from where the clock is now, set
+/// [`Skip`](Self::Skip), step once, and set the policy back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MissedWindowPolicy {
     /// Only evaluate the newest observed slot.
@@ -298,6 +342,7 @@ pub struct StepReport {
     pub missed_slots: usize,
 }
 
+/// What a trace hook is told about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TraceEventKind {
     PhaseRollover,
@@ -307,6 +352,11 @@ pub enum TraceEventKind {
 
 type TraceHook = Box<dyn FnMut(TraceEventKind, ScheduleTick, &'static str) + Send + 'static>;
 
+/// Runs [`PhaseTask`]s by a [`PhaseClock`], on the thread that steps it.
+///
+/// Time is expected to go forward. A step for the slot of the last one runs nothing again. A
+/// step for an earlier slot is taken as a clock that was set back: the tasks of that slot run,
+/// and those of the later slots will run once more.
 pub struct CyclicExecutive {
     clock: PhaseClock,
     tasks: Vec<PhaseTask>,
@@ -347,6 +397,7 @@ impl CyclicExecutive {
     ) {
         self.on_trace = Some(Box::new(hook));
     }
+    /// Add a task. [`TemporalError::PhaseCountTooLarge`] if the clock does not have its phase.
     pub fn add_task(&mut self, task: PhaseTask) -> Result<(), TemporalError> {
         if task.phase.0 >= self.clock.phase_count() {
             return Err(TemporalError::PhaseCountTooLarge);
@@ -354,6 +405,7 @@ impl CyclicExecutive {
         self.tasks.push(task);
         Ok(())
     }
+    /// Look at the clock once and run what is due.
     pub fn step(&mut self) -> Result<StepReport, TemporalError> {
         let tick = self.clock.tick();
         self.step_tick(tick)
@@ -429,6 +481,7 @@ impl CyclicExecutive {
             missed_slots,
         }
     }
+    /// Step until `duration` has gone by, or until a step is refused.
     pub fn run_for(&mut self, duration: Duration) -> Result<(), TemporalError> {
         let start = Instant::now();
         while start.elapsed() < duration {
@@ -458,7 +511,7 @@ fn duration_mul(slot: Duration, n: u128) -> Duration {
     }
 }
 
-#[derive(Debug)]
+/// A pointer with the domain, phase and generation of the authority that issued it.
 pub struct TemporalPointerHandle<T, const LOW_BITS: usize> {
     tagged: SplitTaggedNonNull<T, LOW_BITS>,
     generation: u64,
@@ -469,7 +522,20 @@ impl<T, const LOW_BITS: usize> Clone for TemporalPointerHandle<T, LOW_BITS> {
         *self
     }
 }
+// Without `T: Debug`: the value is not printed.
+impl<T, const LOW_BITS: usize> std::fmt::Debug for TemporalPointerHandle<T, LOW_BITS> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TemporalPointerHandle")
+            .field("address", &format_args!("{:#x}", self.tagged.clean_addr()))
+            .field("domain", &self.domain())
+            .field("phase", &self.phase())
+            .field("generation", &self.generation)
+            .finish()
+    }
+}
 impl<T, const LOW_BITS: usize> TemporalPointerHandle<T, LOW_BITS> {
+    /// Address, domain and phase in one word, as
+    /// [`SplitTaggedNonNull::word`](petr_core::SplitTaggedNonNull::word) makes it.
     pub fn word(self) -> usize {
         self.tagged.word()
     }
@@ -484,6 +550,12 @@ impl<T, const LOW_BITS: usize> TemporalPointerHandle<T, LOW_BITS> {
     }
 }
 
+/// Issues pointers that are accepted only in the phase they were issued in, in any cycle, until
+/// the next [`transition`](Self::transition).
+///
+/// The domain has to fit in the low bits. As with [`Authority`], another one of the same domain
+/// and generation, or a clone, accepts its handles; the clock and the address are not compared.
+/// Being accepted says nothing about whether the value behind the pointer is still there.
 #[derive(Debug, Clone)]
 pub struct TemporalPointerAuthority<const LOW_BITS: usize> {
     clock: PhaseClock,
