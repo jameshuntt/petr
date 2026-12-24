@@ -26,18 +26,22 @@ impl<T, const LOW_BITS: usize> TaggedVec<T, LOW_BITS> {
 
     /// Push an item with a tag and return its index.
     pub fn push(&mut self, value: T, tag: usize) -> TagResult<usize> {
-        let mut boxed = Box::new(value);
-        let ptr = NonNull::from(boxed.as_mut());
-        let handle = TaggedNonNull::new(ptr, tag)?;
+        let boxed = Box::new(value);
+        let handle = TaggedNonNull::new(NonNull::from(boxed.as_ref()), tag)?;
         let idx = self.items.len();
         self.items.push(boxed);
         self.handles.push(handle);
         Ok(idx)
     }
 
-    /// Return a tagged handle by index.
+    /// Return a tagged handle by index. Its address and tag stay right as the vector grows.
+    ///
+    /// Its pointer is for reading only, and only until the item is next borrowed mutably or
+    /// the vector is dropped. After [`get_mut`](Self::get_mut), take the handle again.
     pub fn handle(&self, index: usize) -> Option<TaggedNonNull<T, LOW_BITS>> {
-        self.handles.get(index).copied()
+        let (item, handle) = (self.items.get(index)?, self.handles.get(index)?);
+        // Taken anew: a pointer made before the box was moved or borrowed is worth nothing.
+        TaggedNonNull::new(NonNull::from(item.as_ref()), handle.tag()).ok()
     }
 
     /// Return a shared reference by index.

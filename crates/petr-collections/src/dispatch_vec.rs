@@ -52,9 +52,11 @@ impl<T, const LOW_BITS: usize> DispatchVec<T, LOW_BITS> {
         prophecy: ProphecyBits,
     ) -> TagResult<usize> {
         let mut boxed = Box::new(value);
-        let ptr = TaggedNonNull::new(NonNull::from(boxed.as_mut()), low_tag)?;
+        TaggedNonNull::<T, LOW_BITS>::new(NonNull::from(boxed.as_mut()), low_tag)?;
         let idx = self.items.len();
         self.items.push(boxed);
+        // The pointer is taken where the box stays: moving a box ends the pointers made before.
+        let ptr = TaggedNonNull::new(NonNull::from(self.items[idx].as_mut()), low_tag)?;
         self.handles.push(DispatchHandle {
             ptr,
             selector,

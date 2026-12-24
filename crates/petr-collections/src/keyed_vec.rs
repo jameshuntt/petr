@@ -34,14 +34,18 @@ impl<T, const LOW_BITS: usize> KeyedTaggedVec<T, LOW_BITS> {
     pub fn push(&mut self, value: T, tag: usize) -> TagResult<usize> {
         let mut boxed = Box::new(value);
         let ptr = NonNull::from(boxed.as_mut());
-        let handle = KeyedTaggedNonNull::new(ptr, tag, self.key)?;
+        KeyedTaggedNonNull::new(ptr, tag, self.key)?;
         let idx = self.items.len();
         self.items.push(boxed);
-        self.handles.push(handle);
+        // The pointer is taken where the box stays: moving a box ends the pointers made before.
+        let ptr = NonNull::from(self.items[idx].as_mut());
+        self.handles
+            .push(KeyedTaggedNonNull::new(ptr, tag, self.key)?);
         Ok(idx)
     }
 
-    /// Return the stored masked handle.
+    /// Return the stored masked handle. The pointer it reveals may be read through for as long
+    /// as the vector lives.
     pub fn handle(&self, index: usize) -> Option<KeyedTaggedNonNull<T, LOW_BITS>> {
         self.handles.get(index).copied()
     }
