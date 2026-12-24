@@ -43,7 +43,12 @@ impl EncodedArenaHandle {
     /// Convert encoded metadata back into a typed validation handle.
     ///
     /// This does not validate the handle. It only rebuilds the typed envelope so
-    /// the owning arena can perform validation.
+    /// the owning arena can perform validation. `None` if `check` is zero.
+    ///
+    /// The arena then sees all fields but two as they are here. `tag` is not used, and
+    /// `prophecy` is read by [`ProphecyBits::unpack`], which takes some bytes that
+    /// [`from_handle`](Self::from_handle) never makes for others.
+    /// [`ArenaEngine::decode_handle`](crate::ArenaEngine::decode_handle) refuses those.
     pub fn to_handle<T, const LOW_BITS: usize>(self) -> Option<KeyedArenaHandle<T, LOW_BITS>> {
         let check = NonZeroUsize::new(self.check)?;
         Some(KeyedArenaHandle::from_validation_parts(
