@@ -13,7 +13,6 @@ use crate::{LowTagLayout, TagError, TagResult};
 /// creates a pointer with no exposed allocation provenance. Such values are fine
 /// for address/tag inspection, but should not be dereferenced unless the caller
 /// has separately re-established validity.
-#[derive(Debug)]
 pub struct TaggedNonNull<T: ?Sized, const LOW_BITS: usize> {
     ptr: NonNull<T>,
     tag: usize,
@@ -23,6 +22,16 @@ impl<T: ?Sized, const LOW_BITS: usize> Copy for TaggedNonNull<T, LOW_BITS> {}
 impl<T: ?Sized, const LOW_BITS: usize> Clone for TaggedNonNull<T, LOW_BITS> {
     fn clone(&self) -> Self {
         *self
+    }
+}
+
+// Without `T: Debug`: what is printed is the address and the tags, never the value.
+impl<T: ?Sized, const LOW_BITS: usize> core::fmt::Debug for TaggedNonNull<T, LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("TaggedNonNull")
+            .field("ptr", &self.ptr)
+            .field("tag", &self.tag)
+            .finish()
     }
 }
 

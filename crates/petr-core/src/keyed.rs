@@ -86,36 +86,36 @@ impl<const LOW_BITS: usize> Key<LOW_BITS> {
     }
 
     /// Mask a clean aligned address and attach a low tag.
+    ///
+    /// [`TagError::NullAddress`] if `addr` is zero, which [`reveal_addr`](Self::reveal_addr)
+    /// would refuse. Also if `tag` is zero and `addr` is the mask itself, because then no
+    /// nonzero word is left: that is one address in all, and any other tag works for it.
     pub fn mask_addr(self, addr: usize, tag: usize) -> TagResult<NonZeroUsize> {
         LowTagLayout::<LOW_BITS>::validate_tag(tag)?;
         LowTagLayout::<LOW_BITS>::validate_addr(addr)?;
+        if addr == 0 {
+            return Err(TagError::NullAddress);
+        }
         let word = (addr ^ self.mask) | tag;
         NonZeroUsize::new(word).ok_or(TagError::NullAddress)
     }
 
     /// Reveal a clean address from a masked word.
+    ///
+    /// A wrong key is not noticed here: it gives another address. Compare the result with the
+    /// address that is meant, as the collections do.
     pub fn reveal_addr(self, stored: NonZeroUsize) -> TagResult<usize> {
         let masked_clean = stored.get() & LowTagLayout::<LOW_BITS>::CLEAN_MASK;
         let addr = masked_clean ^ self.mask;
         if addr == 0 {
-    ///
-    /// [`TagError::NullAddress`] if `addr` is zero, which [`reveal_addr`](Self::reveal_addr)
-    /// would refuse. Also if `tag` is zero and `addr` is the mask itself, because then no
-    /// nonzero word is left: that is one address in all, and any other tag works for it.
             return Err(TagError::NullAddress);
         }
         LowTagLayout::<LOW_BITS>::validate_addr(addr)?;
-        if addr == 0 {
-            return Err(TagError::NullAddress);
-        }
         Ok(addr)
     }
 }
 
 /// Secret key material that zeroizes its mask on drop.
-    ///
-    /// A wrong key is not noticed here: it gives another address. Compare the result with the
-    /// address that is meant, as the collections do.
 ///
 /// Use this when a component owns a key for a long-lived arena and should avoid
 /// accidentally keeping the raw mask in memory after teardown. Convert to `Key`
@@ -165,7 +165,6 @@ impl<const LOW_BITS: usize> Drop for KeyMaterial<LOW_BITS> {
 /// This type is useful for validation/check words. Hardened owning collections
 /// should still keep the original `NonNull<T>` internally and use the masked word
 /// as a capability check rather than as the sole provenance source.
-#[derive(Debug)]
 pub struct KeyedTaggedNonNull<T: ?Sized, const LOW_BITS: usize> {
     stored: NonZeroUsize,
     provenance: Option<NonNull<T>>,
@@ -175,6 +174,16 @@ impl<T: ?Sized, const LOW_BITS: usize> Copy for KeyedTaggedNonNull<T, LOW_BITS> 
 impl<T: ?Sized, const LOW_BITS: usize> Clone for KeyedTaggedNonNull<T, LOW_BITS> {
     fn clone(&self) -> Self {
         *self
+    }
+}
+
+// Without `T: Debug`: what is printed is the address and the tags, never the value.
+impl<T: ?Sized, const LOW_BITS: usize> core::fmt::Debug for KeyedTaggedNonNull<T, LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("KeyedTaggedNonNull")
+            .field("stored", &self.stored)
+            .field("provenance", &self.provenance)
+            .finish()
     }
 }
 
