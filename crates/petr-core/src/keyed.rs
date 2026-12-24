@@ -13,9 +13,21 @@ use crate::{LowTagLayout, TagError, TagResult};
 /// The key clears the low tag bits so `stored = (addr ^ key) | tag` preserves the
 /// tag field. This is a lightweight capability/check primitive, not a substitute
 /// for cryptographic authentication or Rust aliasing/lifetime rules.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// `{:?}` leaves the mask out, because collections and managers print their key along with
+/// themselves; [`mask`](Self::mask) gives it. A `Key` is a plain value and its copies are not
+/// wiped from memory. [`KeyMaterial`] wipes its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Key<const LOW_BITS: usize> {
     mask: usize,
+}
+
+impl<const LOW_BITS: usize> core::fmt::Debug for Key<LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Key")
+            .field("mask", &format_args!("<hidden>"))
+            .finish()
+    }
 }
 
 impl<const LOW_BITS: usize> Key<LOW_BITS> {
@@ -107,10 +119,18 @@ impl<const LOW_BITS: usize> Key<LOW_BITS> {
 ///
 /// Use this when a component owns a key for a long-lived arena and should avoid
 /// accidentally keeping the raw mask in memory after teardown. Convert to `Key`
-/// for fast copyable hot-path operations.
-#[derive(Debug, PartialEq, Eq)]
+/// for fast copyable hot-path operations. `{:?}` leaves the mask out.
+#[derive(PartialEq, Eq)]
 pub struct KeyMaterial<const LOW_BITS: usize> {
     mask: usize,
+}
+
+impl<const LOW_BITS: usize> core::fmt::Debug for KeyMaterial<LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("KeyMaterial")
+            .field("mask", &format_args!("<hidden>"))
+            .finish()
+    }
 }
 
 impl<const LOW_BITS: usize> KeyMaterial<LOW_BITS> {
