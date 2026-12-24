@@ -71,6 +71,7 @@
 - `petr-collections`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 - `petr-dispatch`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 - `petr-math`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
+- `petr-resource`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 
 ### Changed
 

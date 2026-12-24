@@ -35,6 +35,7 @@
 //!   with the same id *and* the same key accept each other's handles; use different ids, or
 //!   [`ResourceManager::new_randomized`].
 //! * Dropping a handle releases nothing.
+#![forbid(unsafe_code)]
 
 #[cfg(feature = "liaise")]
 mod diagnostics;
