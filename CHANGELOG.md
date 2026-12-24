@@ -34,6 +34,8 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
   is reported every time.
 - `petr-spatial`: `BranchlessQuadtree::route` with a depth over 32 panicked in a debug build and gave
   wrong quadrants in a release build. The levels above the 32 bits of a coordinate are 0 now.
+- `petr-resource`: `{:?}` of a `ResourceHandle` and of a `ResourceManager` printed the check word beside
+  everything that it is made of, which gives the mask of the key. The word is left out now.
 
 ## 0.1.1 (2026-12-23)
 
