@@ -75,6 +75,7 @@
 - `petr-spatial`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 - `petr`: `#![forbid(unsafe_code)]`: the package has no `unsafe` code, and now says so.
 - `petr-hw`: `SoftwarePac` has `Debug`.
+- `petr-temporal`: `PhaseTask` and `CyclicExecutive` have `Debug`: everything but the closures.
 
 ### Changed
 
