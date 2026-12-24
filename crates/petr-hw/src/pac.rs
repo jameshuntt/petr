@@ -29,10 +29,40 @@ impl PacModifier {
     ///
     /// The three are combined by rotation and XOR first, so they are told apart only while each
     /// stays below 2^21: generation 1 of domain 0 gives the same modifier as generation 0 of
-    /// domain 2^21.
+    /// domain 2^21. [`try_from_components`](Self::try_from_components) refuses such components.
     pub fn from_components(domain: u64, generation: u64, phase: u64) -> Self {
         let x = mix64(domain ^ generation.rotate_left(21) ^ phase.rotate_left(43));
         Self(x)
+    }
+
+    /// The first value a component of [`try_from_components`](Self::try_from_components) cannot
+    /// have: 2^21.
+    pub const COMPONENT_LIMIT: u64 = 1 << 21;
+
+    /// [`from_components`](Self::from_components) for components that have to be told apart.
+    ///
+    /// `None` when the domain, the generation or the phase is [`COMPONENT_LIMIT`](Self::COMPONENT_LIMIT)
+    /// or more. Below it each component has bits of its own, and the mixer gives another modifier
+    /// for every other input, so two different triples never give one modifier. A generation
+    /// counter that reaches the limit is refused here, where `from_components` would give the
+    /// modifier of another domain.
+    ///
+    /// ```
+    /// use petr_hw::PacModifier;
+    ///
+    /// assert_eq!(PacModifier::try_from_components(3, 11, 2), Some(PacModifier::from_components(3, 11, 2)));
+    /// assert_eq!(PacModifier::try_from_components(1 << 21, 0, 0), None);
+    /// ```
+    pub const fn try_from_components(domain: u64, generation: u64, phase: u64) -> Option<Self> {
+        if domain >= Self::COMPONENT_LIMIT
+            || generation >= Self::COMPONENT_LIMIT
+            || phase >= Self::COMPONENT_LIMIT
+        {
+            return None;
+        }
+        Some(Self(mix64(
+            domain ^ generation.rotate_left(21) ^ phase.rotate_left(43),
+        )))
     }
 
     fn bind_low_tag(self, low_tag: usize) -> usize {

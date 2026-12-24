@@ -71,6 +71,52 @@ fn components_are_told_apart_below_the_width_that_is_named() {
     );
 }
 
+/// What `from_components` does with a component of 2^21 or more, and what the checked form does.
+#[test]
+fn the_checked_form_refuses_a_component_that_would_be_taken_for_another() {
+    let limit = PacModifier::COMPONENT_LIMIT;
+    // the hurt: four pairs of different contexts with one modifier each, and nothing says so
+    for (a, b) in [
+        ((limit, 0, 0), (0, 1, 0)),
+        ((0, 2 * limit, 0), (0, 0, 1)),
+        ((0, 0, limit), (1, 0, 0)),
+        ((7, 2 * limit + 5, 2), (7, 5, 3)),
+    ] {
+        assert_ne!(a, b);
+        assert_eq!(
+            PacModifier::from_components(a.0, a.1, a.2),
+            PacModifier::from_components(b.0, b.1, b.2)
+        );
+        // the refusal: the one with the wide component is not made; the other is the same as before
+        assert_eq!(PacModifier::try_from_components(a.0, a.1, a.2), None);
+        assert_eq!(
+            PacModifier::try_from_components(b.0, b.1, b.2),
+            Some(PacModifier::from_components(b.0, b.1, b.2))
+        );
+    }
+    // each component alone at the limit, at the top, and just below
+    for wide in [limit, limit + 1, u64::MAX] {
+        assert_eq!(PacModifier::try_from_components(wide, 0, 0), None);
+        assert_eq!(PacModifier::try_from_components(0, wide, 0), None);
+        assert_eq!(PacModifier::try_from_components(0, 0, wide), None);
+    }
+    // below the limit nothing is refused and no two triples meet, the edges of every component included
+    let edges = [0u64, 1, 2, 1 << 10, (1 << 20) + 1, limit - 2, limit - 1];
+    let mut seen = std::collections::HashSet::new();
+    for domain in edges {
+        for generation in edges {
+            for phase in edges {
+                let modifier = PacModifier::try_from_components(domain, generation, phase).unwrap();
+                assert_eq!(
+                    modifier,
+                    PacModifier::from_components(domain, generation, phase)
+                );
+                assert!(seen.insert(modifier), "{domain} {generation} {phase}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_tag_is_accepted_for_its_own_allocation_only() {
     for tag in 0..=u8::MAX {

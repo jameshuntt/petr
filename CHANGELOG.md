@@ -55,6 +55,11 @@
 
 ### Added
 
+- `petr-hw`: `PacModifier::try_from_components` and `PacModifier::COMPONENT_LIMIT`. `from_components` gives one
+  modifier for two different contexts when a component is 2^21 or more (generation 1 of domain 0 and generation 0
+  of domain 2^21), and still does. The checked form returns `None` for such a component, so a counter that
+  reaches the limit is refused where it would be taken for another context. Test:
+  `the_checked_form_refuses_a_component_that_would_be_taken_for_another`.
 - A README for each crate, with its smallest use, a refusal and its limits. The code in it is tested.
 - `petr-resource`: the examples `accounting`, `managed_or_not` and `bounded_operation`.
 - Feature `liaise`, off by default, in the eight crates with an error type: a diagnostic code, a hint
