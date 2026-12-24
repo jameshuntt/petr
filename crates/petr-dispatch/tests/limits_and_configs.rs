@@ -376,9 +376,8 @@ fn messages_show_strange_characters_by_their_number() {
 fn a_long_name_for_a_selector_that_is_there_is_cut() {
     let long = format!("{}16", "0".repeat(LONG));
     assert_eq!(parse_selector(&long), Ok(16));
-    let text = format!(
-        "[operations]\n\"16\" = {{ type = \"nop\" }}\n\"{long}\" = {{ type = \"nop\" }}"
-    );
+    let text =
+        format!("[operations]\n\"16\" = {{ type = \"nop\" }}\n\"{long}\" = {{ type = \"nop\" }}");
     let message = table_from_toml(&text).unwrap_err().to_string();
     assert!(message.ends_with("are the same selector"), "{message:.200}");
     assert!(message.len() < 200, "{} bytes", message.len());

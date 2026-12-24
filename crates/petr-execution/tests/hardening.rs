@@ -480,8 +480,15 @@ fn a_finished_handler_is_not_run_again_by_the_plan() {
     for terminal in [Completed, Cancelled, Revoked] {
         let mut plan = ExecutionPlan::new(CpuSet::from_count(1).unwrap());
         let need = Some(ram(2));
-        plan.insert(handler(1, "one", always(), Placement::Any, Obligation::Required, need))
-            .unwrap();
+        plan.insert(handler(
+            1,
+            "one",
+            always(),
+            Placement::Any,
+            Obligation::Required,
+            need,
+        ))
+        .unwrap();
         let mut resources: ResourceManager =
             ResourceManager::with_key(1, ResourcePool::new(2, 0), Key::from_seed(1));
         let mut admitted = plan.admit(&mut resources, Tick(0)).unwrap();
