@@ -114,6 +114,17 @@ fn a_long_text_is_not_repeated_in_full() {
         &OpArg::n(1),
     ));
     assert!(message.len() < 300, "{} bytes", message.len());
+
+    let long = "é".repeat(100_000);
+    for text in [
+        format!("[operations]\n\"1\" = {{ type = \"{long}\n"),
+        format!("[operations]\n\"1\" = {{ type = \"{long}\" }}"),
+        format!("[operations]\n\"{long}\" = {{ type = \"nop\" }}"),
+    ] {
+        let message = table_from_toml(&text).unwrap_err().to_string();
+        assert!(message.len() < 1000, "{} bytes", message.len());
+        assert!(message.contains("éé"), "{message}");
+    }
 }
 
 /// The map of a TOML table has no order, so of two names for one selector sometimes the one and

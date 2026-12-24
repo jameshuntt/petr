@@ -17,10 +17,17 @@ pub fn op_add_suffix(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame>
     Ok(frame)
 }
 
+/// At most `chars` characters of a text for a message, and whether there are more.
+pub(crate) fn shortened(text: &str, chars: usize) -> (&str, &'static str) {
+    match text.char_indices().nth(chars) {
+        Some((end, _)) => (&text[..end], "..."),
+        None => (text, ""),
+    }
+}
+
 /// The text of a refused number. A long text is cut short.
 fn not_digits(text: &str, digits: &str) -> DispatchError {
-    let shown: String = text.chars().take(40).collect();
-    let more = if shown.len() < text.len() { "..." } else { "" };
+    let (shown, more) = shortened(text, 40);
     DispatchError::InvalidInput(format!(
         "{shown:?}{more} is not {digits} number from 0 to 2^32 - 1"
     ))

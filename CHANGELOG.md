@@ -60,6 +60,7 @@
 
 ### Changed
 
+- Messages do not repeat long input: a line of 1 MB in a configuration made a message of 2 MB.
 - Messages that name what was expected: `DispatchError` for text, selectors and operation types,
   `ResourceError::InvalidHandle`, `TemporalError::InvalidPeriod` and `PhaseCountTooLarge`, and
   `AffinityError`, which prints `CPU 3` in place of `CPU CpuId(3)`.

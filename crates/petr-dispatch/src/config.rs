@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use serde::Deserialize;
 
 use crate::{
-    DispatchError, DispatchResult, OpArg, OperationTable, builtins::digits_arg, op_acc_add,
-    op_acc_mul, op_add_prefix, op_add_suffix, op_nop, op_octal_add, op_octal_multiply,
+    DispatchError, DispatchResult, OpArg, OperationTable,
+    builtins::{digits_arg, shortened},
+    op_acc_add, op_acc_mul, op_add_prefix, op_add_suffix, op_nop, op_octal_add, op_octal_multiply,
     op_octet_add, op_octet_encode,
 };
 
@@ -43,8 +44,9 @@ pub fn parse_selector(text: &str) -> DispatchResult<u8> {
         trimmed.parse::<u8>()
     };
     parsed.map_err(|_| {
+        let (shown, more) = shortened(text, 40);
         DispatchError::InvalidInput(format!(
-            "bad selector `{text}`: expected 0 to 255 or 0x00 to 0xFF"
+            "bad selector `{shown}{more}`: expected 0 to 255 or 0x00 to 0xFF"
         ))
     })
 }
@@ -52,11 +54,20 @@ pub fn parse_selector(text: &str) -> DispatchResult<u8> {
 /// Build an operation table from TOML text.
 ///
 /// A mistake in the TOML itself is [`DispatchError::InvalidInput`] with the message and the
-/// place that the parser gives. The rest is as for [`table_from_config`].
+/// place that the parser gives, long lines cut short. The rest is as for [`table_from_config`].
 pub fn table_from_toml(text: &str) -> DispatchResult<OperationTable> {
-    let config: OperationConfig =
-        toml::from_str(text).map_err(|e| DispatchError::InvalidInput(e.to_string()))?;
+    let config: OperationConfig = toml::from_str(text)
+        .map_err(|e| DispatchError::InvalidInput(short_lines(&e.to_string())))?;
     table_from_config(config)
+}
+
+/// The parser repeats the line that a mistake is in, and that line may be of any length.
+fn short_lines(message: &str) -> String {
+    let lines = message.lines().map(|line| {
+        let (shown, more) = shortened(line, 160);
+        format!("{shown}{more}")
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// Build an operation table from a parsed config.
