@@ -9,6 +9,10 @@ pub struct SelectorPermutation {
 
 impl SelectorPermutation {
     /// Create a deterministic shuffled permutation from a seed.
+    ///
+    /// Seed zero gives a plain rotation by one, not a shuffle. The same seed gives another
+    /// permutation where `usize` has 32 bits, so do not carry physical selectors between the
+    /// two. It hides nothing from who can try selectors.
     pub fn from_seed(seed: u64) -> Self {
         let mut arr = [0u8; 256];
         let mut i = 0usize;

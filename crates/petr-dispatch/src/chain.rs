@@ -33,6 +33,10 @@ impl ChainProgram {
     }
 
     /// Run the chain from `start`.
+    ///
+    /// A step that is not there is [`DispatchError::InvalidContinuation`]. Each step has one
+    /// successor, so coming back to a step is a cycle: after four times as many steps as the
+    /// chain has, and at least 64, it is stopped with [`DispatchError::InvalidInput`].
     pub fn run(
         &self,
         table: &OperationTable,

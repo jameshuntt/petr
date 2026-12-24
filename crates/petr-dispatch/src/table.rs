@@ -99,7 +99,7 @@ impl OperationTable {
         }
     }
 
-    /// Register an operation at a raw byte selector.
+    /// Register an operation at a raw byte selector. One that was there is replaced.
     pub fn register(&mut self, selector: u8, name: impl Into<String>, func: OpFn, arg: OpArg) {
         self.entries[selector as usize] = Some(OpEntry {
             func,
@@ -108,7 +108,8 @@ impl OperationTable {
         });
     }
 
-    /// Register using a 4/4/8 selector word.
+    /// Register using a 4/4/8 selector word. Only its function byte counts: words that differ
+    /// in the trait or implementation id share one entry.
     pub fn register_word(
         &mut self,
         selector: SelectorWord,
@@ -133,6 +134,10 @@ impl OperationTable {
     }
 
     /// Execute a selector without a branch in user code by falling back to NOP for missing entries.
+    ///
+    /// An operation that fails gives a frame with the text `<op-error>` and an accumulator of
+    /// zero: the error and the frame that went in are lost. Use [`execute`](Self::execute) to
+    /// keep them.
     ///
     /// This still uses an internal Option branch; use it as an ergonomic hot-loop shape, not a
     /// hard side-channel guarantee.
