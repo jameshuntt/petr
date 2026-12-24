@@ -290,13 +290,17 @@ unsafe fn native_set_mem_tag(_tagged_ptr: *mut u8) {}
 #[cfg(all(target_os = "linux", target_arch = "aarch64", feature = "aarch64-mte"))]
 #[target_feature(enable = "mte")]
 unsafe fn native_tag_range(mut ptr: *mut u8, size: usize) {
-    let end = unsafe { ptr.add(size) };
-    while ptr < end {
+    // The address has a tag in its top byte, so to Rust it is no place inside the caller's
+    // memory, and `add` would promise that it is. `wrapping_add` promises nothing: only the
+    // instruction uses the address. `size` is a whole number of granules.
+    let mut remaining = size;
+    while remaining != 0 {
         // SAFETY: caller guaranteed every granule in the range.
         unsafe {
             core::arch::asm!("stg {p}, [{p}]", p = in(reg) ptr as usize, options(nostack));
         }
-        ptr = unsafe { ptr.add(MTE_GRANULE_SIZE) };
+        ptr = ptr.wrapping_add(MTE_GRANULE_SIZE);
+        remaining -= MTE_GRANULE_SIZE;
     }
 }
 
@@ -312,7 +316,8 @@ unsafe fn native_tag_range_fast(mut ptr: *mut u8, size: usize) {
         unsafe {
             core::arch::asm!("st2g {p}, [{p}]", p = in(reg) ptr as usize, options(nostack));
         }
-        ptr = unsafe { ptr.add(32) };
+        // As in `native_tag_range`: the address is used by the instruction only.
+        ptr = ptr.wrapping_add(32);
         remaining -= 32;
     }
     if remaining == MTE_GRANULE_SIZE {
