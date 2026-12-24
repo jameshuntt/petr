@@ -3,7 +3,6 @@ use core::ptr::NonNull;
 use petr_core::{TagResult, TaggedNonNull};
 
 /// Handle into a `TaggedSlab`.
-#[derive(Debug)]
 pub struct SlabHandle<T, const LOW_BITS: usize> {
     /// Index into the slab slot table.
     pub index: usize,
@@ -21,6 +20,17 @@ impl<T, const LOW_BITS: usize> Copy for SlabHandle<T, LOW_BITS> {}
 impl<T, const LOW_BITS: usize> Clone for SlabHandle<T, LOW_BITS> {
     fn clone(&self) -> Self {
         *self
+    }
+}
+
+// Without `T: Debug`: what is printed is the address and the tags, never the value.
+impl<T, const LOW_BITS: usize> core::fmt::Debug for SlabHandle<T, LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SlabHandle")
+            .field("index", &self.index)
+            .field("generation", &self.generation)
+            .field("tagged", &format_args!("{:#x}", self.tagged.word()))
+            .finish()
     }
 }
 

@@ -54,7 +54,8 @@ impl<T, const LOW_BITS: usize> TaggedVec<T, LOW_BITS> {
         self.items.get_mut(index).map(Box::as_mut)
     }
 
-    /// Change the tag associated with an element.
+    /// Change the tag associated with an element. An index that is not there is ignored: the
+    /// result is `Ok` and nothing changes.
     pub fn set_tag(&mut self, index: usize, tag: usize) -> TagResult<()> {
         if let Some(handle) = self.handles.get_mut(index) {
             *handle = handle.with_tag(tag)?;

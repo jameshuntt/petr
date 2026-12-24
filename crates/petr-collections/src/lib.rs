@@ -22,6 +22,7 @@ pub mod engine;
 mod generations;
 pub mod keyed_arena;
 pub mod keyed_dispatch_vec;
+mod handle_traits;
 pub mod keyed_vec;
 pub mod paged_keyed_arena;
 pub mod slab;

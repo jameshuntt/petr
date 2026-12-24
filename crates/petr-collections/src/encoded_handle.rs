@@ -11,7 +11,7 @@ use crate::{KeyedArenaHandle, PagedKeyedArenaHandle};
 /// capability. It becomes meaningful only when converted back into a typed
 /// handle and validated by the same owning arena/key/session that issued it.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EncodedArenaHandle {
     /// Slot index in the issuing arena.
     pub index: u32,

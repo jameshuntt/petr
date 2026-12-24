@@ -4,7 +4,6 @@ use petr_core::{ProphecyBits, SelectorWord, TagResult, TaggedNonNull};
 use petr_dispatch::{DispatchResult, OpFrame, OperationTable};
 
 /// One Vec item plus selector/prophecy metadata.
-#[derive(Debug)]
 pub struct DispatchHandle<T, const LOW_BITS: usize> {
     /// Pointer with low-bit state tag.
     pub ptr: TaggedNonNull<T, LOW_BITS>,
@@ -18,6 +17,17 @@ impl<T, const LOW_BITS: usize> Copy for DispatchHandle<T, LOW_BITS> {}
 impl<T, const LOW_BITS: usize> Clone for DispatchHandle<T, LOW_BITS> {
     fn clone(&self) -> Self {
         *self
+    }
+}
+
+// Without `T: Debug`: what is printed is the address and the tags, never the value.
+impl<T, const LOW_BITS: usize> core::fmt::Debug for DispatchHandle<T, LOW_BITS> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("DispatchHandle")
+            .field("ptr", &format_args!("{:#x}", self.ptr.word()))
+            .field("selector", &self.selector)
+            .field("prophecy", &self.prophecy)
+            .finish()
     }
 }
 
@@ -70,7 +80,8 @@ impl<T, const LOW_BITS: usize> DispatchVec<T, LOW_BITS> {
         self.handles.iter()
     }
 
-    /// Run each handle's selector against an operation table.
+    /// Run each handle's selector against an operation table. The first error ends it, and the
+    /// frames made before are dropped.
     pub fn dispatch_all(
         &self,
         table: &OperationTable,

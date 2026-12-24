@@ -2,7 +2,9 @@ use core::{marker::PhantomData, num::NonZeroUsize};
 
 use petr_core::{Key, LowTagLayout, ProphecyBits, SelectorWord};
 
-use crate::{KeyedArenaError, KeyedArenaResult, generations::Generations};
+use crate::{
+    KeyedArenaError, KeyedArenaResult, generations::Generations, handle_traits::handle_traits,
+};
 
 /// Opaque handle for one live entry in a [`PagedKeyedArena`].
 ///
@@ -10,7 +12,6 @@ use crate::{KeyedArenaError, KeyedArenaResult, generations::Generations};
 /// while the arena maps that index to a stable boxed page and slot. As with
 /// [`crate::KeyedArenaHandle`], this is validation metadata rather than a raw
 /// pointer authority.
-#[derive(Debug, PartialEq, Eq)]
 pub struct PagedKeyedArenaHandle<T, const LOW_BITS: usize, const PAGE_SIZE: usize> {
     index: u32,
     generation: u32,
@@ -20,17 +21,10 @@ pub struct PagedKeyedArenaHandle<T, const LOW_BITS: usize, const PAGE_SIZE: usiz
     _marker: PhantomData<fn() -> T>,
 }
 
-impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Copy
-    for PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>
-{
-}
-
-impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Clone
-    for PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>
-{
-    fn clone(&self) -> Self {
-        *self
-    }
+handle_traits! {
+    [T, const LOW_BITS: usize, const PAGE_SIZE: usize]
+    PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>:
+    index, generation, check; selector, prophecy
 }
 
 /// Opaque capability for one stable physical page in a [`PagedKeyedArena`].
@@ -38,7 +32,6 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Clone
 /// A page handle is validated once before a page kernel may traverse its live
 /// entries. Page generations advance when retained pages are reset, so a handle
 /// from a previous workspace execution cannot lease the recycled page.
-#[derive(Debug, PartialEq, Eq)]
 pub struct PagedKeyedArenaPageHandle<T, const LOW_BITS: usize, const PAGE_SIZE: usize> {
     page_index: u32,
     generation: u32,
@@ -46,17 +39,10 @@ pub struct PagedKeyedArenaPageHandle<T, const LOW_BITS: usize, const PAGE_SIZE: 
     _marker: PhantomData<fn() -> T>,
 }
 
-impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Copy
-    for PagedKeyedArenaPageHandle<T, LOW_BITS, PAGE_SIZE>
-{
-}
-
-impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Clone
-    for PagedKeyedArenaPageHandle<T, LOW_BITS, PAGE_SIZE>
-{
-    fn clone(&self) -> Self {
-        *self
-    }
+handle_traits! {
+    [T, const LOW_BITS: usize, const PAGE_SIZE: usize]
+    PagedKeyedArenaPageHandle<T, LOW_BITS, PAGE_SIZE>:
+    page_index, generation, check;
 }
 
 impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize>
@@ -112,12 +98,13 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize>
         self.index
     }
 
-    /// Physical page index derived from the flat slot index.
+    /// Physical page index derived from the flat slot index. Panics if `PAGE_SIZE` is zero, for
+    /// which there is no arena.
     pub const fn page_index(self) -> usize {
         self.index as usize / PAGE_SIZE
     }
 
-    /// Slot index within the physical page.
+    /// Slot index within the physical page. Panics if `PAGE_SIZE` is zero.
     pub const fn slot_index(self) -> usize {
         self.index as usize % PAGE_SIZE
     }
@@ -254,6 +241,9 @@ impl<T, const PAGE_SIZE: usize> ArenaPage<T, PAGE_SIZE> {
 /// stable. A flat handle index maps to `(page, slot)` without storing raw
 /// addresses outside the owning arena.
 ///
+/// With low tag bits, `T` needs an alignment of `2^LOW_BITS`, as `#[repr(align(16))]` gives it
+/// for four bits. With less, some slots of a page take a value and others refuse it.
+///
 /// Compared with [`crate::KeyedArena`], this form amortizes allocation cost over
 /// `PAGE_SIZE` entries and improves locality for record-oriented runtimes.
 ///
@@ -282,12 +272,13 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> Default
 }
 
 impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BITS, PAGE_SIZE> {
-    /// Create an arena with an OS-random key when available.
+    /// Create an arena with an OS-random key when available. Panics if `PAGE_SIZE` is zero.
     pub fn new_randomized() -> Self {
         Self::with_key(Key::random())
     }
 
-    /// Create an arena with a deterministic key, mostly useful for tests.
+    /// Create an arena with a deterministic key, mostly useful for tests. Panics if `PAGE_SIZE`
+    /// is zero.
     pub fn with_key(key: Key<LOW_BITS>) -> Self {
         assert!(PAGE_SIZE != 0, "PagedKeyedArena PAGE_SIZE must be nonzero");
         Self {
@@ -443,6 +434,10 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
     ///
     /// Validation is amortized over the whole page. The visitor may preserve
     /// metadata or request one keyed tag/selector/prophecy transition per entry.
+    ///
+    /// An error of the visitor, or a tag that does not fit, ends the visit there. What was done
+    /// to the entries before stays done, and so does what the visitor did to the value it failed
+    /// at; that entry keeps its metadata and its handle.
     pub fn try_visit_page_mut<E, F>(
         &mut self,
         handle: PagedKeyedArenaPageHandle<T, LOW_BITS, PAGE_SIZE>,
@@ -737,7 +732,9 @@ impl<T, const LOW_BITS: usize, const PAGE_SIZE: usize> PagedKeyedArena<T, LOW_BI
 
     /// Set tag, selector, and prophecy in one validated metadata transition.
     ///
-    /// The previous handle becomes invalid after this call.
+    /// The previous handle becomes invalid after this call, unless nothing was changed. It is
+    /// good again if all three are set back: the entry is the same. To end it for good, use
+    /// [`refresh_generation`](Self::refresh_generation).
     pub fn transition(
         &mut self,
         handle: PagedKeyedArenaHandle<T, LOW_BITS, PAGE_SIZE>,

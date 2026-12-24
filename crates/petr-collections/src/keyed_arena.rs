@@ -3,7 +3,7 @@ use core::{marker::PhantomData, num::NonZeroUsize};
 use petr_core::{Key, LowTagLayout, ProphecyBits, SelectorWord, TagResult};
 use petr_dispatch::{DispatchResult, OpFrame, OperationTable};
 
-use crate::generations::Generations;
+use crate::{generations::Generations, handle_traits::handle_traits};
 
 /// Opaque handle for a live [`KeyedArena`] entry.
 ///
@@ -11,7 +11,6 @@ use crate::generations::Generations;
 /// pointer. It only becomes useful when validated by the arena that created it.
 /// The arena checks index, generation, keyed check word, selector, prophecy, and
 /// revealed address before returning access to the stored value.
-#[derive(Debug, PartialEq, Eq)]
 pub struct KeyedArenaHandle<T, const LOW_BITS: usize> {
     index: u32,
     generation: u32,
@@ -21,12 +20,9 @@ pub struct KeyedArenaHandle<T, const LOW_BITS: usize> {
     _marker: PhantomData<fn() -> T>,
 }
 
-impl<T, const LOW_BITS: usize> Copy for KeyedArenaHandle<T, LOW_BITS> {}
-
-impl<T, const LOW_BITS: usize> Clone for KeyedArenaHandle<T, LOW_BITS> {
-    fn clone(&self) -> Self {
-        *self
-    }
+handle_traits! {
+    [T, const LOW_BITS: usize] KeyedArenaHandle<T, LOW_BITS>:
+    index, generation, check; selector, prophecy
 }
 
 impl<T, const LOW_BITS: usize> KeyedArenaHandle<T, LOW_BITS> {
@@ -266,7 +262,7 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
         self.free.len()
     }
 
-    /// Reserve backing slot capacity.
+    /// Reserve backing slot capacity. Panics if it cannot be, as [`Vec::reserve`] does.
     pub fn reserve_slots(&mut self, additional: usize) {
         self.entries.reserve(additional);
     }
@@ -464,7 +460,9 @@ impl<T, const LOW_BITS: usize> KeyedArena<T, LOW_BITS> {
     /// Set the low tag and refresh the check word, returning the updated handle.
     ///
     /// The old handle becomes invalid because its check word still contains the
-    /// old tag.
+    /// old tag. It is good again if the old tag is set again: the entry is the same. To end it
+    /// for good, use [`refresh_generation`](Self::refresh_generation). The same holds for
+    /// [`set_selector`](Self::set_selector) and [`set_prophecy`](Self::set_prophecy).
     pub fn set_tag(
         &mut self,
         handle: KeyedArenaHandle<T, LOW_BITS>,
