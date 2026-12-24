@@ -15,15 +15,25 @@ pub fn op_add_suffix(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame>
     Ok(frame)
 }
 
-/// Add to accumulator.
+pub(crate) fn checked_add(acc: i64, n: i64) -> DispatchResult<i64> {
+    acc.checked_add(n)
+        .ok_or_else(|| DispatchError::InvalidInput(format!("{acc} + {n} does not fit in an i64")))
+}
+
+pub(crate) fn checked_mul(acc: i64, n: i64) -> DispatchResult<i64> {
+    acc.checked_mul(n)
+        .ok_or_else(|| DispatchError::InvalidInput(format!("{acc} * {n} does not fit in an i64")))
+}
+
+/// Add to accumulator. A sum that does not fit is [`DispatchError::InvalidInput`].
 pub fn op_acc_add(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> {
-    frame.acc += arg.n;
+    frame.acc = checked_add(frame.acc, arg.n)?;
     Ok(frame)
 }
 
-/// Multiply accumulator.
+/// Multiply accumulator. A product that does not fit is [`DispatchError::InvalidInput`].
 pub fn op_acc_mul(mut frame: OpFrame, arg: &OpArg) -> DispatchResult<OpFrame> {
-    frame.acc *= arg.n;
+    frame.acc = checked_mul(frame.acc, arg.n)?;
     Ok(frame)
 }
 

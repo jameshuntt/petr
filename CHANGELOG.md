@@ -21,6 +21,8 @@ this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo upd
 - `petr-core`: `Key::mask_addr` accepted address zero and made a word that cannot be revealed.
 - `petr-core`: `{:?}` of `Key`, `KeyMaterial` and everything that has a key printed the mask, and that of
   `KeyedTaggedNonNull` the masked word and the address, which together give it.
+- `petr-dispatch`: adding to and multiplying the accumulator panicked on overflow in a debug build and
+  wrapped around in a release build. It is `InvalidInput` now, also in the dense table.
 
 ## 0.1.1 (2026-12-23)
 

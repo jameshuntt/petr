@@ -1,4 +1,7 @@
-use crate::{DispatchError, DispatchResult, OpFrame};
+use crate::{
+    DispatchError, DispatchResult, OpFrame,
+    builtins::{checked_add, checked_mul},
+};
 
 /// Copyable argument for dense dispatch entries.
 ///
@@ -63,13 +66,13 @@ pub fn dense_add_suffix(mut frame: OpFrame, arg: DenseOpArg) -> DispatchResult<O
 
 /// Add to accumulator.
 pub fn dense_acc_add(mut frame: OpFrame, arg: DenseOpArg) -> DispatchResult<OpFrame> {
-    frame.acc += arg.n;
+    frame.acc = checked_add(frame.acc, arg.n)?;
     Ok(frame)
 }
 
 /// Multiply accumulator.
 pub fn dense_acc_mul(mut frame: OpFrame, arg: DenseOpArg) -> DispatchResult<OpFrame> {
-    frame.acc *= arg.n;
+    frame.acc = checked_mul(frame.acc, arg.n)?;
     Ok(frame)
 }
 
