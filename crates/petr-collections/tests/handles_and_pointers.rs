@@ -243,15 +243,15 @@ fn the_pointer_in_a_handle_can_be_read_through_while_the_value_is_there() {
         in_slab.push(slab.insert(Item(n), 1).unwrap());
     }
     vec.get_mut(3).unwrap().0 = 30;
-    for n in 0..9usize {
+    for (n, in_slab) in in_slab.into_iter().enumerate() {
         let expected = if n == 3 { 30 } else { n as u64 };
         // SAFETY, for the four: the value is there and is not borrowed mutably.
         assert_eq!(unsafe { vec.handle(n).unwrap().as_ref() }.0, expected);
         assert_eq!(vec.get(n).unwrap().0, expected);
         let pointer = keyed.handle(n).unwrap().reveal(keyed.key()).unwrap();
         assert_eq!(unsafe { pointer.as_ref() }.0, n as u64);
-        assert_eq!(unsafe { in_slab[n].tagged.as_ref() }.0, n as u64);
-        assert_eq!(slab.get(in_slab[n]).unwrap().0, n as u64);
+        assert_eq!(unsafe { in_slab.tagged.as_ref() }.0, n as u64);
+        assert_eq!(slab.get(in_slab).unwrap().0, n as u64);
     }
     for (n, handle) in dispatch.handles().enumerate() {
         assert_eq!(unsafe { handle.ptr.as_ref() }.0, n as u64);

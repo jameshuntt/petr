@@ -1,10 +1,13 @@
 //! The codes, written out once more: a code that was given does not change.
 
-use liaise::{ErrorRegistry, Liaise, LiaiseRegistry};
+use liaise::{Liaise, LiaiseRegistry};
 use petr_protection::{ProtectionCapabilities, ProtectionError, ProtectionRequirement};
 
+/// An error with its code, slug and evidence.
+type Row<'a, E> = (E, u16, &'a str, &'a [(&'a str, &'a str)]);
+
 /// Code, slug and evidence of each error, and that the text is the one it has without the feature.
-fn check<E: Liaise + std::error::Error>(expected: &[(E, u16, &str, &[(&str, &str)])]) {
+fn check<E: Liaise + std::error::Error>(expected: &[Row<'_, E>]) {
     let codes: Vec<u16> = expected.iter().map(|(_, code, ..)| *code).collect();
     assert_eq!(codes, E::ALL_CODES);
     for (error, code, slug, evidence) in expected {
