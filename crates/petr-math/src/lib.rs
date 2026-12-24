@@ -45,6 +45,9 @@ impl SparseMatrix {
     /// [`skip_hint`](ProphecyBits::skip_hint), whatever their value, and the cells outside of
     /// the result or of `x`. So an `x` that is shorter than `cols` is taken as if it ended in
     /// zeros; it is not an error. Cells for one place add up.
+    ///
+    /// The result is allocated whole: with an absurd number of `rows` this panics or runs out of
+    /// memory, as `vec![0.0; rows]` does.
     pub fn mul_vec_prophecy(&self, x: &[f64]) -> Vec<f64> {
         let mut y = vec![0.0; self.rows];
         for cell in &self.cells {

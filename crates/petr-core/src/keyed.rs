@@ -62,14 +62,13 @@ impl<const LOW_BITS: usize> Key<LOW_BITS> {
         Self::process_local_fallback()
     }
 
-    /// Build a process-local-ish key from time and a stack address.
-    ///
-    /// Prefer [`Key::random`]. This exists as a no-std-hostile fallback shape for demos.
+    /// The same as [`Key::random`], under an older name.
     pub fn process_local() -> Self {
         Self::random()
     }
 
-    /// Build a deterministic process-local fallback when OS entropy is unavailable.
+    /// Build a key from the time and a stack address, both of which can be guessed. It is what
+    /// [`Key::random`] does when the system gives no entropy; it differs from call to call.
     pub fn process_local_fallback() -> Self {
         let t = SystemTime::now()
             .duration_since(UNIX_EPOCH)
