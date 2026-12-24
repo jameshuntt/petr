@@ -8,7 +8,7 @@ description = "CPU-set selection and optional operating-system thread affinity f
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 
 [features]
 default = []

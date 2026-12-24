@@ -8,7 +8,7 @@ description = "Chunk-oriented resource scheduler driven by petr selector words."
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 [features]
 default = []
 # Diagnostic codes for the errors.

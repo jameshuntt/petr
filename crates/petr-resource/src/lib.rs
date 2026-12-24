@@ -755,6 +755,11 @@ impl<const LOW_BITS: usize> ResourceManager<LOW_BITS> {
     }
 }
 
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 #[cfg(test)]
 mod tests {
     use super::*;

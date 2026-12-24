@@ -20,3 +20,8 @@ pub use error::*;
 pub use shuffle::*;
 pub use table::*;
 pub use typed::*;
+
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

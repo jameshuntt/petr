@@ -51,6 +51,9 @@ pub struct QuadStep {
 }
 
 /// Branchless-style quadtree router.
+///
+/// A tree of depth `d` covers the coordinates below `2^d`. Of larger ones only the low `d` bits
+/// are used, so a point outside is routed like the one inside that it wraps around to.
 #[derive(Debug, Clone, Copy)]
 pub struct BranchlessQuadtree {
     depth: u8,
@@ -65,9 +68,6 @@ impl BranchlessQuadtree {
 
     /// Route a point by arithmetic quadrant extraction.
     pub fn route(self, point: Point2) -> Vec<QuadStep> {
-///
-/// A tree of depth `d` covers the coordinates below `2^d`. Of larger ones only the low `d` bits
-/// are used, so a point outside is routed like the one inside that it wraps around to.
         let morton = Morton2::encode(point).0;
         let mut steps = Vec::with_capacity(self.depth as usize);
         for level in 0..self.depth {
@@ -84,3 +84,8 @@ impl BranchlessQuadtree {
         steps
     }
 }
+
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

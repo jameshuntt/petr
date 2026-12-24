@@ -22,9 +22,9 @@ pub mod dispatch_vec;
 pub mod encoded_handle;
 pub mod engine;
 mod generations;
+mod handle_traits;
 pub mod keyed_arena;
 pub mod keyed_dispatch_vec;
-mod handle_traits;
 pub mod keyed_vec;
 pub mod paged_keyed_arena;
 pub mod slab;
@@ -39,3 +39,8 @@ pub use keyed_vec::*;
 pub use paged_keyed_arena::*;
 pub use slab::*;
 pub use tagged_vec::*;
+
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

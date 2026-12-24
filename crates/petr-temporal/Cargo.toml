@@ -8,7 +8,7 @@ description = "Temporal eligibility, phase clocks, cyclic execution and provenan
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 
 [features]
 default = []

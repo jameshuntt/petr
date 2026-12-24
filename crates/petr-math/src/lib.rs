@@ -102,3 +102,8 @@ impl SparseMatrix {
         }
     }
 }
+
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

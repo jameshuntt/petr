@@ -31,3 +31,8 @@ pub use mte::*;
 pub use pac::*;
 
 pub use petr_protection::{ProtectionCapabilities, ProtectionError, ProtectionRequirement};
+
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

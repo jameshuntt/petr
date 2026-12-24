@@ -8,7 +8,7 @@ description = "Low-bit tagged pointer words, keyed check words, selector words a
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 [dependencies]
 thiserror = { workspace = true }
 serde = { workspace = true, optional = true }

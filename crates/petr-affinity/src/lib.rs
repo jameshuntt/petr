@@ -179,3 +179,8 @@ pub fn pin_current(cpu: CpuId) -> Result<(), AffinityError> {
         Err(AffinityError::PinningUnsupported)
     }
 }
+
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

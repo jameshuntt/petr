@@ -9,7 +9,7 @@ description = "Keyed arenas, paged keyed arenas and encoded generation-checked h
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 [dependencies]
 petr-core = { path = "../petr-core", version = "0.2.1" }
 petr-dispatch = { path = "../petr-dispatch", version = "0.2.1" }

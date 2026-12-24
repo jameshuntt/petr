@@ -8,6 +8,6 @@ description = "Matrix and math demos using petr selector-style active/nop dispat
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 [dependencies]
 petr-core = { path = "../petr-core", version = "0.2.1" }

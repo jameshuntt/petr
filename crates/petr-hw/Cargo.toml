@@ -8,7 +8,7 @@ description = "Experimental AArch64 pointer-authentication and memory-tagging ad
 repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 
 [dependencies]
 petr-protection = { path = "../petr-protection", version = "0.2.1" }

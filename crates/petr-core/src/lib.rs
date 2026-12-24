@@ -28,3 +28,8 @@ pub use prophecy::*;
 pub use residual::*;
 pub use split::*;
 pub use tagged::*;
+
+/// Compiles and runs the code in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
