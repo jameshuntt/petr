@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.2 (unreleased)
+## 0.1.2 (2026-12-27)
 
-`petr-core`, `petr-collections`, `petr-dispatch` and `petr-spatial`: the corrections of 0.2.2 that apply to
+`petr-core`, `petr-collections`, `petr-dispatch`, `petr-resource` and `petr-spatial`: the corrections of 0.2.2 that apply to
 this line. `petr` 0.1.0 and `ob-serve-a-bowl` take them with the next `cargo update`.
 
 ### Fixed

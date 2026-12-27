@@ -1,6 +1,6 @@
 [package]
 name = "petr-resource"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 license.workspace = true
 description = "Chunk-oriented resource scheduler driven by petr selector words."
@@ -9,7 +9,7 @@ keywords.workspace = true
 categories.workspace = true
 readme = "../../README.md"
 [dependencies]
-petr-core = { path = "../petr-core", version = "0.1.0" }
+petr-core = { path = "../petr-core", version = "0.1.2" }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -8,11 +8,11 @@
 #
 # Crates with publish = false are not listed. Every other crate has to be.
 
-# 0.1.1 moves two crates. The others are the published 0.1.0.
-unchanged petr-core
-unchanged petr-dispatch
+# 0.1.2 moves five crates. The others are the published 0.1.0.
+publish petr-core
+publish petr-dispatch
 unchanged petr-math
-unchanged petr-spatial
+publish petr-spatial
 publish petr-resource
 publish petr-collections
 unchanged petr

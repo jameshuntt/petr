@@ -1,6 +1,6 @@
 [package]
 name = "petr-collections"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 license.workspace = true
 description = "Keyed arenas, paged keyed arenas and encoded generation-checked handles for petr tagged words."
@@ -9,8 +9,8 @@ keywords.workspace = true
 categories.workspace = true
 readme = "../../README.md"
 [dependencies]
-petr-core = { path = "../petr-core", version = "0.1.0" }
-petr-dispatch = { path = "../petr-dispatch", version = "0.1.0" }
+petr-core = { path = "../petr-core", version = "0.1.2" }
+petr-dispatch = { path = "../petr-dispatch", version = "0.1.2" }
 
 thiserror = { workspace = true }
 serde = { workspace = true, optional = true }
