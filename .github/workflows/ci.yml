@@ -20,10 +20,9 @@ env:
   CARGO_TERM_COLOR: always
   # The commit of https://github.com/jameshuntt/scope that a push and a tag test with, in the jobs loom and
   # runtime. scope moves on by itself, and a release here must not depend on what its main is that day.
-  # This one is on scope's main: 0.4.0, and the correction that lets its own tests build for loom with
-  # warnings denied. The weekly run takes scope's newest main instead, and shows what changed there. To
+  # This one is scope 0.4.1 as it was published. The weekly run takes scope's newest main instead, and shows what changed there. To
   # move on, name a later commit that both jobs pass with.
-  SCOPE_TESTED: c5daeaa525df5075d39991fb971ea3d260c9a73e
+  SCOPE_TESTED: 5a4ad220a48edf42b831a0949dc4ab43e4dc5101
 
 jobs:
   test:
