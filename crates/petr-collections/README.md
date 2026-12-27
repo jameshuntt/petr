@@ -6,7 +6,7 @@ Collections that store tagged/keyed/selector-bearing handles.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.88 |
 | `no_std` | no |
 | Unsafe code | forbidden: `#![forbid(unsafe_code)]` |
@@ -18,7 +18,7 @@ Collections that store tagged/keyed/selector-bearing handles.
 
 ```toml
 [dependencies]
-petr-collections = "0.2.1"
+petr-collections = "0.2.2"
 ```
 
 ## Example

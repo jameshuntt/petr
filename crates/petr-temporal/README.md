@@ -6,7 +6,7 @@ Temporal execution primitives for PETR.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.85 |
 | `no_std` | no |
 | Unsafe code | `unsafe` is not written in the source; `#![deny(unsafe_code)]` |
@@ -18,7 +18,7 @@ Temporal execution primitives for PETR.
 
 ```toml
 [dependencies]
-petr-temporal = "0.2.1"
+petr-temporal = "0.2.2"
 ```
 
 ## Example

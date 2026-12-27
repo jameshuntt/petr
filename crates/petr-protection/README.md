@@ -7,7 +7,7 @@ and memory bridges.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.85 |
 | `no_std` | no |
 | Unsafe code | `unsafe` is not written in the source; `#![deny(unsafe_code)]` |
@@ -19,7 +19,7 @@ and memory bridges.
 
 ```toml
 [dependencies]
-petr-protection = "0.2.1"
+petr-protection = "0.2.2"
 ```
 
 ## Example

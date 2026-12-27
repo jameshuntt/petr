@@ -6,7 +6,7 @@ Core pointer-word primitives for the tagged pointer workspace.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.85 |
 | `no_std` | no |
 | Unsafe code | `unsafe` is written 4 times, in `src/tagged.rs` |
@@ -18,7 +18,7 @@ Core pointer-word primitives for the tagged pointer workspace.
 
 ```toml
 [dependencies]
-petr-core = "0.2.1"
+petr-core = "0.2.2"
 ```
 
 ## Example

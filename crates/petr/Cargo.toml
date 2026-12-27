@@ -12,17 +12,17 @@ categories.workspace = true
 readme = "README.md"
 
 [dependencies]
-petr-core = { path = "../petr-core", version = "0.2.1" }
-petr-dispatch = { path = "../petr-dispatch", version = "0.2.1" }
-petr-collections = { path = "../petr-collections", version = "0.2.1" }
-petr-resource = { path = "../petr-resource", version = "0.2.1" }
-petr-protection = { path = "../petr-protection", version = "0.2.1" }
-petr-temporal = { path = "../petr-temporal", version = "0.2.1" }
-petr-affinity = { path = "../petr-affinity", version = "0.2.1" }
-petr-execution = { path = "../petr-execution", version = "0.2.1" }
-petr-hw = { path = "../petr-hw", version = "0.2.1", optional = true }
-petr-math = { path = "../petr-math", version = "0.2.1" }
-petr-spatial = { path = "../petr-spatial", version = "0.2.1" }
+petr-core = { path = "../petr-core", version = "0.2.2" }
+petr-dispatch = { path = "../petr-dispatch", version = "0.2.2" }
+petr-collections = { path = "../petr-collections", version = "0.2.2" }
+petr-resource = { path = "../petr-resource", version = "0.2.2" }
+petr-protection = { path = "../petr-protection", version = "0.2.2" }
+petr-temporal = { path = "../petr-temporal", version = "0.2.2" }
+petr-affinity = { path = "../petr-affinity", version = "0.2.2" }
+petr-execution = { path = "../petr-execution", version = "0.2.2" }
+petr-hw = { path = "../petr-hw", version = "0.2.2", optional = true }
+petr-math = { path = "../petr-math", version = "0.2.2" }
+petr-spatial = { path = "../petr-spatial", version = "0.2.2" }
 
 [features]
 default = []

@@ -6,7 +6,7 @@ Spatial routing examples: arithmetic quadrant routing and Morton codes.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.85 |
 | `no_std` | no |
 | Unsafe code | forbidden: `#![forbid(unsafe_code)]` |
@@ -18,7 +18,7 @@ Spatial routing examples: arithmetic quadrant routing and Morton codes.
 
 ```toml
 [dependencies]
-petr-spatial = "0.2.1"
+petr-spatial = "0.2.2"
 ```
 
 ## Example

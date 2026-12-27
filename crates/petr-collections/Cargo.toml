@@ -11,8 +11,8 @@ keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
 [dependencies]
-petr-core = { path = "../petr-core", version = "0.2.1" }
-petr-dispatch = { path = "../petr-dispatch", version = "0.2.1" }
+petr-core = { path = "../petr-core", version = "0.2.2" }
+petr-dispatch = { path = "../petr-dispatch", version = "0.2.2" }
 liaise = { workspace = true, optional = true }
 
 thiserror = { workspace = true }

@@ -7,7 +7,7 @@ and continuation-style programs.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.85 |
 | `no_std` | no |
 | Unsafe code | forbidden: `#![forbid(unsafe_code)]` |
@@ -19,7 +19,7 @@ and continuation-style programs.
 
 ```toml
 [dependencies]
-petr-dispatch = "0.2.1"
+petr-dispatch = "0.2.2"
 ```
 
 ## Example

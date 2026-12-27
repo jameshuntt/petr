@@ -6,7 +6,7 @@ Chunk-oriented resource scheduler driven by selector words.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.85 |
 | `no_std` | no |
 | Unsafe code | forbidden: `#![forbid(unsafe_code)]` |
@@ -18,7 +18,7 @@ Chunk-oriented resource scheduler driven by selector words.
 
 ```toml
 [dependencies]
-petr-resource = "0.2.1"
+petr-resource = "0.2.2"
 ```
 
 ## Example

@@ -6,7 +6,7 @@
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.88 |
 | `no_std` | no |
 | Unsafe code | forbidden: `#![forbid(unsafe_code)]` |
@@ -18,7 +18,7 @@
 
 ```toml
 [dependencies]
-petr = "0.2.1"
+petr = "0.2.2"
 ```
 
 ## Example

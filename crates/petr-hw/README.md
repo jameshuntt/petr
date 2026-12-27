@@ -6,7 +6,7 @@ Experimental hardware-backed pointer hardening for PETR.
 | | |
 | --- | --- |
 | Kind | library |
-| Version | 0.2.1 |
+| Version | 0.2.2 |
 | Minimum Rust | 1.85 |
 | `no_std` | no |
 | Unsafe code | `unsafe` is written 30 times, in `src/mte.rs`, `src/pac.rs` |
@@ -18,7 +18,7 @@ Experimental hardware-backed pointer hardening for PETR.
 
 ```toml
 [dependencies]
-petr-hw = "0.2.1"
+petr-hw = "0.2.2"
 ```
 
 ## Example

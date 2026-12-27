@@ -11,8 +11,8 @@ categories.workspace = true
 readme = "README.md"
 
 [dependencies]
-petr-protection = { path = "../petr-protection", version = "0.2.1" }
-petr-core = { path = "../petr-core", version = "0.2.1" }
+petr-protection = { path = "../petr-protection", version = "0.2.2" }
+petr-core = { path = "../petr-core", version = "0.2.2" }
 thiserror = { workspace = true }
 liaise = { workspace = true, optional = true }
 

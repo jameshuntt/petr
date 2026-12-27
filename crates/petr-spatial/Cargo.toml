@@ -10,7 +10,7 @@ keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
 [dependencies]
-petr-core = { path = "../petr-core", version = "0.2.1" }
+petr-core = { path = "../petr-core", version = "0.2.2" }
 
 [dev-dependencies]
 # the laws behind tests/contracts.rs; a version when it is released

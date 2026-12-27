@@ -15,7 +15,7 @@ default = []
 liaise = ["dep:liaise"]
 
 [dependencies]
-petr-core = { path = "../petr-core", version = "0.2.1" }
+petr-core = { path = "../petr-core", version = "0.2.2" }
 thiserror = { workspace = true }
 serde = { workspace = true }
 toml = { workspace = true }
