@@ -445,16 +445,16 @@ fn paged_arena_visitor_that_panics_leaves_a_whole_arena() {
     assert!(result.is_err());
     assert_eq!(arena.len(), 4);
     // The two before the panic went through their transition: old handle refused, new one good.
-    for index in 0..2 {
-        assert!(!arena.contains(handles[index]));
+    for (index, old) in handles[..2].iter().enumerate() {
+        assert!(!arena.contains(*old));
         let now = arena.handle_at(index).unwrap();
         assert_eq!((now.tag(), now.selector()), (2, SelectorWord::new(4, 4, 4)));
-        assert_eq!(now.generation(), handles[index].generation());
+        assert_eq!(now.generation(), old.generation());
         assert_eq!(arena.get(now), Ok(&V(index as u64 + 100)));
     }
     // The two from the panic on are untouched.
-    for index in 2..4 {
-        assert_eq!(arena.get(handles[index]), Ok(&V(index as u64)));
+    for (index, kept) in handles.iter().enumerate().skip(2) {
+        assert_eq!(arena.get(*kept), Ok(&V(index as u64)));
     }
     // The page handle is not spent by a visit.
     assert!(arena.validate_page_handle(page).is_ok());
@@ -493,7 +493,7 @@ fn paged_arena_goes_on_after_a_slot_that_refuses() {
     let aligned: Vec<bool> = (0..8)
         .map(|n| {
             let handle = plain.insert(n, 0, sel(), pro()).unwrap();
-            (plain.get(handle).unwrap() as *const u32 as usize) % 16 == 0
+            (plain.get(handle).unwrap() as *const u32 as usize).is_multiple_of(16)
         })
         .collect();
     println!("slots of a page that are aligned to 16: {aligned:?}");
@@ -586,7 +586,7 @@ fn slab_refuses_old_handles_and_ignores_the_pointer() {
         random ^= random >> 7;
         random ^= random << 17;
         let pick = (random >> 16) as usize % live.len().max(1);
-        if random % 3 != 0 || live.is_empty() {
+        if !random.is_multiple_of(3) || live.is_empty() {
             let handle = slab.insert(random, (random % 4) as usize).unwrap();
             live.push((handle, random));
         } else {
