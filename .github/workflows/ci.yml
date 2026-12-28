@@ -25,12 +25,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      # Only the two crates that move. The others are the published source.
+      # Only the two crates that were written anew for this line. The others keep the layout of the published source.
       - run: cargo fmt -p petr-resource -p petr-collections -- --check
       - run: cargo clippy -p petr-resource -p petr-collections --no-deps --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo test -p petr -p petr-resource -p petr-collections --all-features --locked
-      - run: cargo publish --dry-run --locked -p petr-resource -p petr-collections
+      - name: Package and build what the tag publishes, all of it together (nothing is published)
+        run: cargo publish --dry-run --locked $(awk '$1 == "publish" { print "-p", $2 }' scripts/release.list)
       - name: The release list fits the manifests, and the release conditions hold (nothing is published)
         run: |
           sh scripts/release.sh lint
